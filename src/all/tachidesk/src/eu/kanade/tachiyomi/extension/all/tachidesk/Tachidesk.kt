@@ -38,15 +38,18 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
 import keiyoushi.source.KeiSource
+import keiyoushi.utils.getIntOrNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
 import okhttp3.Dns
 import okhttp3.Headers
 import okhttp3.Interceptor
@@ -250,19 +253,22 @@ class Tachidesk(
     // ------------- Page List -------------
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
-        val mangaId = chapter.url.substringBefore(' ', "").toInt()
-        val chapterSourceOrder = chapter.url.substringAfter(' ', "").toInt()
-        val response = apolloClient.value
-            .query(
-                GetChapterIdQuery(mangaId, chapterSourceOrder),
-            )
-            .execute()
+        val chapterId = chapter.memo.getIntOrNull("id") ?: run {
+            val mangaId = chapter.url.substringBefore(' ', "").toInt()
+            val chapterSourceOrder = chapter.url.substringAfter(' ', "").toInt()
 
-        val chapterId = response.dataAssertNoErrors
-            .chapters
-            .nodes
-            .single()
-            .id
+            val response = apolloClient.value
+                .query(
+                    GetChapterIdQuery(mangaId, chapterSourceOrder),
+                )
+                .execute()
+
+            response.dataAssertNoErrors
+                .chapters
+                .nodes
+                .single()
+                .id
+        }
 
         val pages = apolloClient.value
             .mutation(
@@ -792,6 +798,9 @@ class Tachidesk(
         it.date_upload = uploadDate
         it.scanlator = scanlator
         it.chapter_number = chapterNumber.toString().toFloat()
+        it.memo = buildJsonObject {
+            put("id", id)
+        }
     }
 
     private val cleanUrl: String
