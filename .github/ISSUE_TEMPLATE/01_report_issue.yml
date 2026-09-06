@@ -1,27 +1,7 @@
 name: 🐞 Issue report
-description: Report a source issue in Keiyoushi
+description: Report a Suwayomi source issue
 labels: [Bug]
 body:
-
-  - type: input
-    id: source
-    attributes:
-      label: Source information
-      description: |
-        You can find the extension name and version in **Browse → Extensions**.
-      placeholder: |
-        Example: "Not Real Scans 1.4.1"
-    validations:
-      required: true
-
-  - type: input
-    id: language
-    attributes:
-      label: Source language
-      placeholder: |
-        Example: "English"
-    validations:
-      required: true
 
   - type: textarea
     id: reproduce-steps
@@ -91,13 +71,13 @@ body:
       label: Acknowledgements
       description: Your issue will be closed if you haven't done these steps.
       options:
-        - label: I have searched [existing issues](https://github.com/keiyoushi/extensions-source/issues) both open & closed, and confirm that this is a new unreported issue.
+        - label: I have searched [existing issues](https://github.com/suwayomi/tachiyomi-extension/issues) both open & closed, and confirm that this is a new unreported issue.
           required: true
         - label: I have written a short but informative title.
           required: true
-        - label: I have updated the app to version **[0.20.1](https://github.com/mihonapp/mihon/releases/latest)**.
+        - label: I have updated the app to the latest version.
           required: true
-        - label: I have updated the extension to the latest version (as listed on the [extensions listing](https://keiyoushi.github.io/extensions/) page).
+        - label: I have updated the extension to the latest version.
           required: true
         - label: I have tried the [troubleshooting guide](https://mihon.app/docs/guides/troubleshooting/).
           required: true
@@ -116,4 +96,4 @@ body:
         Add a :+1: [reaction] to [issues you find important].
 
         [reaction]: https://github.blog/2016-03-10-add-reactions-to-pull-requests-issues-and-comments/
-        [issues you find important]: https://github.com/keiyoushi/extensions-source/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc
+        [issues you find important]: https://github.com/suwayomi/tachiyomi-extension/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc
