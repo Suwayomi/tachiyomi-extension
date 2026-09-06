@@ -1,41 +1,75 @@
+@file:Suppress("ktlint:standard:kdoc")
+
+pluginManagement {
+    includeBuild("gradle/build-logic")
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+        maven(url = "https://www.jitpack.io")
+    }
+}
+
+dependencyResolutionManagement {
+    versionCatalogs {
+        create("kei") {
+            from(files("gradle/kei.versions.toml"))
+        }
+        create("suwa") {
+            from(files("gradle/suwa.versions.toml"))
+        }
+    }
+    @Suppress("UnstableApiUsage")
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    @Suppress("UnstableApiUsage")
+    repositories {
+        google()
+        mavenCentral()
+        maven(url = "https://www.jitpack.io")
+    }
+}
+
+enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
+
+rootProject.name = "Suwayomi-Extension"
+
+/**
+ * Add or remove modules to load as needed for local development here.
+ */
+loadAllIndividualExtensions()
+// loadIndividualExtension("all", "mangadex")
+
+/**
+ * ===================================== COMMON CONFIGURATION ======================================
+ */
 include(":core")
+include(":compiler")
 
 // Load all modules under /lib
-File(rootDir, "lib").eachDir {
-    val libName = it.name
-    include(":lib-$libName")
-    project(":lib-$libName").projectDir = File("lib/$libName")
-}
+File(rootDir, "lib").eachDir { include("lib:${it.name}") }
 
-if (System.getenv("CI") == null) {
-    // Local development (full project build)
+// Load all modules under /lib-multisrc
+File(rootDir, "lib-multisrc").eachDir { include("lib-multisrc:${it.name}") }
 
-    /**
-     * Add or remove modules to load as needed for local development here.
-     */
-    loadAllIndividualExtensions()
-    // loadIndividualExtension("all", "komga")
-} else {
-    // Running in CI (GitHub Actions)
-
-    loadAllIndividualExtensions()
-}
-
+/**
+ * ======================================== HELPER FUNCTION ========================================
+ */
 fun loadAllIndividualExtensions() {
     File(rootDir, "src").eachDir { dir ->
         dir.eachDir { subdir ->
-            val name = ":extensions:individual:${dir.name}:${subdir.name}"
-            include(name)
-            project(name).projectDir = File("src/${dir.name}/${subdir.name}")
+            include("src:${dir.name}:${subdir.name}")
         }
     }
 }
 fun loadIndividualExtension(lang: String, name: String) {
-    val projectName = ":extensions:individual:$lang:$name"
-    include(projectName)
-    project(projectName).projectDir = File("src/${lang}/${name}")
+    include("src:$lang:$name")
 }
 
 fun File.eachDir(block: (File) -> Unit) {
-    listFiles()?.filter { it.isDirectory }?.forEach { block(it) }
+    val files = listFiles() ?: return
+    for (file in files) {
+        if (file.isDirectory && file.name != ".gradle" && file.name != "build") {
+            block(file)
+        }
+    }
 }

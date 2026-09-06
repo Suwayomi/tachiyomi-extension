@@ -1,26 +1,28 @@
 plugins {
-    id("com.android.library")
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.serialization)
+
+    alias(kei.plugins.android.base)
+    alias(kei.plugins.spotless)
 }
 
 android {
-    compileSdk = AndroidConfig.compileSdk
+    namespace = "keiyoushi.core"
 
-    defaultConfig {
-        minSdk = AndroidConfig.minSdk
+    buildFeatures {
+        resValues = false
     }
 
-    namespace = "eu.kanade.tachiyomi.extension"
-
-    sourceSets {
-        named("main") {
-            manifest.srcFile("AndroidManifest.xml")
-            res.setSrcDirs(listOf("res"))
-        }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
+}
 
-    libraryVariants.all {
-        generateBuildConfigProvider?.configure {
-            enabled = false
-        }
-    }
+dependencies {
+    compileOnly(libs.bundles.common)
+    compileOnly(libs.tachiyomi.lib.v16)
+
+    testImplementation(libs.bundles.common)
+    testImplementation(libs.tachiyomi.lib.v16)
+    testImplementation(libs.junit)
 }

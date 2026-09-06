@@ -29,20 +29,28 @@ fragment MangaFragment on MangaType {
     realUrl
 }
 
-mutation GetMangaAndChapters($mangaId: Int!, $fetchManga: Boolean!, $fetchChapters: Boolean!) {
+mutation FetchMangaAndChapters($mangaId: Int!, $fetchManga: Boolean!, $fetchChapters: Boolean!) {
     fetchMangaAndChapters(input: {id: $mangaId, fetchManga: $fetchManga, fetchChapters: $fetchChapters}) {
-        manga {
+        manga @include(if: $fetchManga) {
             ...MangaFragment
         }
-        chapters {
+        chapters @include(if: $fetchChapters) {
             ...ChapterFragment
         }
     }
 }
 
-query GetMangaData($mangaId: Int!) {
-    manga(id: $mangaId) {
+query GetMangaAndChaptersData($mangaId: Int!, $getManga: Boolean!, $getChapters: Boolean!) {
+    manga(id: $mangaId) @include(if: $getManga) {
         ...MangaFragment
+    }
+    chapters(
+        condition: {mangaId: $mangaId},
+        order: { by: SOURCE_ORDER, byType: DESC }
+    ) @include(if: $getChapters) {
+        nodes {
+            ...ChapterFragment
+        }
     }
 }
 

@@ -9,14 +9,6 @@ fragment ChapterFragment on ChapterType {
     mangaId
 }
 
-query GetChaptersData($mangaId: Int!) {
-    chapters(condition: {mangaId: $mangaId}, order: { by: SOURCE_ORDER, byType: DESC }) {
-        nodes {
-            ...ChapterFragment
-        }
-    }
-}
-
 
 query GetChapterId($mangaId: Int!, $chapterSourceorder: Int!) {
     chapters(condition: {mangaId: $mangaId, sourceOrder: $chapterSourceorder}) {
