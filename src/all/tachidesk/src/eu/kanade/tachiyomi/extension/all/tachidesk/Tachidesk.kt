@@ -39,9 +39,12 @@ import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
 import keiyoushi.source.KeiSource
 import keiyoushi.utils.getIntOrNull
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -223,7 +226,10 @@ class Tachidesk(
         val data = response.dataAssertNoErrors
         return SMangaUpdate(
             data.fetchMangaAndChapters?.manga?.mangaFragment?.toSManga() ?: manga,
-            data.fetchMangaAndChapters?.chapters?.map { it.chapterFragment.toSChapter() } ?: chapters,
+            data.fetchMangaAndChapters?.chapters
+                ?.sortedByDescending { it.chapterFragment.sourceOrder }
+                ?.map { it.chapterFragment.toSChapter() }
+                ?: chapters,
         )
     }
 
@@ -233,13 +239,34 @@ class Tachidesk(
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate = if (fetchDataFromSource()) {
-        fetchMangaAndChaptersData(
-            manga.url.toInt(),
-            manga,
-            chapters,
-            fetchDetails,
-            fetchChapters,
-        )
+        try {
+            fetchMangaAndChaptersData(
+                manga.url.toInt(),
+                manga,
+                chapters,
+                fetchDetails,
+                fetchChapters,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(Injekt.get<Application>(), "Failed to fetch manga: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+            try {
+                getMangaAndChaptersData(
+                    manga.url.toInt(),
+                    manga,
+                    chapters,
+                    fetchDetails,
+                    fetchChapters,
+                )
+            } catch (fallback: CancellationException) {
+                throw fallback.apply { addSuppressed(e) }
+            } catch (fallback: Exception) {
+                throw e.apply { addSuppressed(fallback) }
+            }
+        }
     } else {
         getMangaAndChaptersData(
             manga.url.toInt(),
@@ -432,7 +459,7 @@ class Tachidesk(
 
         filters.forEach { filter ->
             when (filter) {
-                is CategorySelect -> currentCategory = filter.categoryList[filter.state]
+                is CategorySelect -> currentCategory = filter.categoryList.getOrNull(filter.state)
                 is ResultsPerPageSelect -> resultsPerPage = resultsPerPageOptions[filter.state]
                 is SortBy -> {
                     sortByIndex = filter.state?.index ?: sortByIndex
@@ -776,7 +803,7 @@ class Tachidesk(
         }
         it.url = id.toString()
         it.title = title
-        it.thumbnail_url = "$cleanUrl$thumbnailUrl"
+        it.thumbnail_url = thumbnailUrl?.let { url -> "$cleanUrl$url" } ?: ""
         it.artist = artist
         it.author = author
         it.description = desc

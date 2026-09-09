@@ -28,8 +28,23 @@ to_delete: list[str] = json.loads(sys.argv[1])
 current_sha = sys.argv[2]
 current_sha_short = current_sha[:7]
 
-with REPO_DIR.joinpath("index.json").open() as f:
-    remote_proto = json_format.Parse(f.read(), index_pb2.Index())
+index_path = REPO_DIR.joinpath("index.json")
+try:
+    with index_path.open() as f:
+        remote_proto = json_format.Parse(f.read(), index_pb2.Index())
+except (FileNotFoundError, json_format.ParseError) as e:
+    # First run against a branch without a proto index yet (or with the old
+    # flat-format index.json): clear it and start from an empty index.
+    print(f"WARNING: could not parse {index_path} ({e}); clearing it and starting with an empty index")
+    remote_proto = index_pb2.Index()
+    with index_path.open("w", encoding="utf-8") as f:
+        f.write(
+            json_format.MessageToJson(
+                remote_proto,
+                always_print_fields_with_no_presence=False,
+                preserving_proto_field_name=True,
+            )
+        )
 
 remote_extensions = {
     ext.packageName: ext for ext in remote_proto.extensionList.extensions

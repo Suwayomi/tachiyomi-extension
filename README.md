@@ -11,15 +11,15 @@ This repository contains the Suwayomi extension for [Tachiyomi](https://github.c
 
 # Usage
 
-The Extension can be downloaded, installed, and uninstalled via the main Tachiyomi app and variants. They are installed and uninstalled like regular apps, in `.apk` format.
+The extension can be downloaded, installed, and uninstalled via the main Tachiyomi app and variants. They are installed and uninstalled like regular apps, in `.apk` format.
 
 [Add the extension repo to your app using this link](https://suwayomi.org/tachiyomi-extension)
 
-Or by manually adding this to the extension repos: `https://raw.githubusercontent.com/suwayomi/tachiyomi-extension/repo/index.min.json`
+Or by manually adding this to the extension repos: `https://github.com/suwayomi/tachiyomi-extension/raw/repo/index.pb`
 
 ## Downloads
 
-If you prefer to directly download the APK file, it is available directly in this GitHub repository in the [`repo` branch](https://github.com/suwayomi/tachiyomi-extension/tree/repo/apk).
+If you prefer to directly download the APK or JAR file, they are published as assets in this repository's [`repo` branch](https://github.com/suwayomi/tachiyomi-extension/releases).
 
 # Requests
 
@@ -36,8 +36,6 @@ Contributions are welcome!
 Check out the repo's [issue backlog](https://github.com/suwayomi/tachiyomi-extension/issues) for source requests and bug reports.
 
 To get started with development, see [CONTRIBUTING.md](./CONTRIBUTING.md).
-
-It might also be good to read our [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
 
 ## Credit
 
