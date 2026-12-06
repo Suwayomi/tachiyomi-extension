@@ -149,6 +149,7 @@ class Tachidesk(
             network.client.newBuilder()
                 .dns(Dns.SYSTEM) // don't use DNS over HTTPS as it breaks IP addressing
                 .callTimeout(2, TimeUnit.MINUTES)
+                .addInterceptor(CustomHeadersInterceptor())
                 .build(),
         )
     }
