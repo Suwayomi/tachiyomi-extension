@@ -12,9 +12,6 @@ dependencyResolutionManagement {
         create("kei") {
             from(files("../kei.versions.toml"))
         }
-        create("suwa") {
-            from(files("../suwa.versions.toml"))
-        }
     }
 }
 

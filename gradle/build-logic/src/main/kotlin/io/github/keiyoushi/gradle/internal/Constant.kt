@@ -1,3 +1,4 @@
 package io.github.keiyoushi.gradle.internal
 
-internal val VALID_LIB_VERSIONS = listOf("1.4", "1.6")
+// The extensions-lib version the app checks extensions against (manifest, index and versionName)
+internal const val EXTENSION_LIB_VERSION = "1.6"

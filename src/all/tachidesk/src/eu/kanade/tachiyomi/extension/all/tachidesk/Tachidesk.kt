@@ -31,14 +31,15 @@ import eu.kanade.tachiyomi.source.UnmeteredSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.Filter.Sort.Selection
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
 import keiyoushi.source.KeiSource
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.getIntOrNull
+import keiyoushi.utils.getPreferencesLazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -168,11 +169,11 @@ class Tachidesk(
     // ------------- Popular Manga -------------
 
     // Route the popular manga view through search to avoid duplicate code path
-    override suspend fun getPopularManga(page: Int): MangasPage = getSearchMangaList(page, "", FilterList())
+    override suspend fun getPopularMangaList(page: Int): MangasPage = getSearchMangaList(page, "", FilterList())
 
     // ------------- Latest Manga -------------
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = getSearchMangaList(
+    override suspend fun getLatestMangaList(page: Int): MangasPage = getSearchMangaList(
         page,
         "",
         FilterList(SortBy(sortByOptions).apply { state = Selection(3, false) }),
@@ -233,7 +234,7 @@ class Tachidesk(
         )
     }
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -309,8 +310,7 @@ class Tachidesk(
             .mapIndexed { index, url ->
                 Page(
                     index + 1,
-                    "",
-                    "$checkedBaseUrl$url",
+                    imageUrl = "$checkedBaseUrl$url",
                 )
             }
     }
@@ -383,11 +383,11 @@ class Tachidesk(
     )
 
     @Serializable
-    data class FilterListData(
+    class FilterListData(
         val categories: List<CategoryItem>,
     ) {
         @Serializable
-        data class CategoryItem(val name: String, val id: Int, val isDefault: Boolean = id == 0)
+        class CategoryItem(val name: String, val id: Int, val isDefault: Boolean = id == 0)
     }
 
     override suspend fun fetchFilterData(): JsonElement {
@@ -656,13 +656,11 @@ class Tachidesk(
     }
 
     // ------------- Images -------------
-    override fun imageRequest(page: Page) = GET(page.imageUrl!!, headers)
+    override fun getImageRequest(page: Page) = GET(page.imageUrl!!, headers)
 
     // ------------- Settings -------------
 
-    private val preferences: SharedPreferences by lazy {
-        Injekt.get<Application>().getSharedPreferences("source_$id", 0x0000)
-    }
+    private val preferences: SharedPreferences by getPreferencesLazy()
 
     // ------------- Preferences -------------
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
@@ -787,7 +785,7 @@ class Tachidesk(
 
     // ------------- Util -------------
 
-    private fun MangaFragment.toSManga() = SManga.create().also {
+    private fun MangaFragment.toSManga(): SManga {
         var desc = description
         if (getPrefMentionSourceInDescription() && source != null) {
             val append = "\n\n**Source:** " + if (realUrl == null) {
@@ -795,40 +793,38 @@ class Tachidesk(
             } else {
                 "[${source.displayName}]($realUrl)"
             }
-            if (desc == null) {
-                desc = append
-            } else {
-                desc += append
-            }
+            desc = if (desc == null) append else desc + append
         }
-        it.url = id.toString()
-        it.title = title
-        it.thumbnail_url = thumbnailUrl?.let { url -> "$cleanUrl$url" } ?: ""
-        it.artist = artist
-        it.author = author
-        it.description = desc
-        it.genre = genre.joinToString(", ")
-        it.status = when (status) {
-            MangaStatus.ONGOING -> SManga.ONGOING
-            MangaStatus.COMPLETED -> SManga.COMPLETED
-            MangaStatus.LICENSED -> SManga.LICENSED
-            MangaStatus.PUBLISHING_FINISHED -> SManga.PUBLISHING_FINISHED
-            MangaStatus.CANCELLED -> SManga.CANCELLED
-            MangaStatus.ON_HIATUS -> SManga.ON_HIATUS
-            MangaStatus.UNKNOWN, MangaStatus.UNKNOWN__ -> SManga.UNKNOWN
-        }
+        return SManga(
+            url = id.toString(),
+            title = title,
+            thumbnailUrl = thumbnailUrl?.let { url -> "$cleanUrl$url" },
+            artist = artist,
+            author = author,
+            status = when (status) {
+                MangaStatus.ONGOING -> SManga.Status.ONGOING
+                MangaStatus.COMPLETED -> SManga.Status.COMPLETED
+                MangaStatus.LICENSED -> SManga.Status.LICENSED
+                MangaStatus.PUBLISHING_FINISHED -> SManga.Status.PUBLISHING_FINISHED
+                MangaStatus.CANCELLED -> SManga.Status.CANCELLED
+                MangaStatus.ON_HIATUS -> SManga.Status.ON_HIATUS
+                MangaStatus.UNKNOWN, MangaStatus.UNKNOWN__ -> SManga.Status.UNKNOWN
+            },
+            description = desc,
+            genre = genre.joinToString(),
+        )
     }
 
-    private fun ChapterFragment.toSChapter() = SChapter.create().also {
-        it.url = "$mangaId $sourceOrder"
-        it.name = name
-        it.date_upload = uploadDate
-        it.scanlator = scanlator
-        it.chapter_number = chapterNumber.toString().toFloat()
-        it.memo = buildJsonObject {
+    private fun ChapterFragment.toSChapter() = SChapter(
+        url = "$mangaId $sourceOrder",
+        name = name,
+        chapterNumber = chapterNumber.toString().toFloat(),
+        scanlator = scanlator,
+        dateUpload = uploadDate,
+        memo = buildJsonObject {
             put("id", id)
-        }
-    }
+        },
+    )
 
     private val cleanUrl: String
         get(): String = baseUrl.trimEnd('/')

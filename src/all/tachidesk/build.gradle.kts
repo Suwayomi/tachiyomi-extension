@@ -9,10 +9,8 @@ keiyoushi {
     name = "Suwayomi"
     versionCode = 29
     contentWarning = ContentWarning.SAFE
-    libVersion = "1.6"
 
     source {
-        name = "Suwayomi"
         lang = "all"
         baseUrl = "https://127.0.0.1:4567"
         id = 3100117499901280806L
