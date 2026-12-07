@@ -22,6 +22,11 @@ def run_command(command: str) -> str:
         sys.exit(result.returncode)
     return result.stdout.strip()
 
+def iter_subdirectories(directory: str) -> list[Path]:
+    # /lib and /lib-multisrc don't exist in forks that only carry src/ modules
+    path = Path(directory)
+    return list(path.iterdir()) if path.is_dir() else []
+
 
 def resolve_module_suffix(ref: str, lang: str, extension: str) -> str:
     """
@@ -71,7 +76,7 @@ def resolve_dependent_libs(libs: set[str]) -> set[str]:
             rf"project\([\"']:(?:lib):({'|'.join(map(re.escape, current_libs))})[\"']\)"
         )
 
-        for lib in Path("lib").iterdir():
+        for lib in iter_subdirectories("lib"):
             if lib.name in all_dependent_libs or lib.name in libs:
                 continue
 
@@ -102,7 +107,7 @@ def resolve_multisrc_lib(libs: set[str]) -> set[str]:
 
     multisrcs = set()
 
-    for multisrc in Path("lib-multisrc").iterdir():
+    for multisrc in iter_subdirectories("lib-multisrc"):
         build_file = multisrc / "build.gradle.kts"
         if not build_file.is_file():
             continue
@@ -230,7 +235,7 @@ def get_all_lint_modules() -> list[str]:
     modules.extend(
         f":{directory}:{module.name}"
         for directory in ("lib", "lib-multisrc")
-        for module in Path(directory).iterdir()
+        for module in iter_subdirectories(directory)
         if (module / "build.gradle.kts").is_file()
     )
     return sorted(modules)
