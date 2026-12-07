@@ -1,0 +1,34 @@
+{
+  "name": "Suwayomi Extension Repo",
+  "badgeLabel": "Suwayomi",
+  "signingKey": "263228f0827ca0b66e8aad8eba50d71c0f13927fe6912520f8a05f19667283bc",
+  "contact": {
+    "website": "https://github.com/Suwayomi/tachiyomi-extension/issues",
+    "discord": "https://discord.gg/DDZdqZWaHA"
+  },
+  "extensionList": {
+    "extensions": [
+      {
+        "name": "Suwayomi",
+        "packageName": "eu.kanade.tachiyomi.extension.all.tachidesk",
+        "resources": {
+          "apkUrl": "https://github.com/suwayomi/tachiyomi-extension/releases/download/a0b0886/tachiyomi-all.tachidesk-v1.6.30.apk",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/suwayomi/tachiyomi-extension@main/src/all/tachidesk/res/mipmap-xhdpi/ic_launcher.png",
+          "jarUrl": "https://github.com/suwayomi/tachiyomi-extension/releases/download/a0b0886/tachiyomi-all.tachidesk-v1.6.30.jar"
+        },
+        "extensionLib": "1.6",
+        "versionCode": "106030",
+        "versionName": "1.6.30",
+        "contentWarning": "CONTENT_WARNING_SAFE",
+        "sources": [
+          {
+            "id": "3100117499901280806",
+            "name": "Suwayomi",
+            "language": "all",
+            "homeUrl": "https://127.0.0.1:4567"
+          }
+        ]
+      }
+    ]
+  }
+}
