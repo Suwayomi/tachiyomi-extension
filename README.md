@@ -1,3 +1,7 @@
+# Suwayomi Extension
+
+### Please give the repo a :star:
+
 | Build                                                                                                                                                                   | Support Server |
 |-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------|
 | [![CI](https://github.com/Suwayomi/tachiyomi-extension/actions/workflows/build_push.yml/badge.svg?event=push)](https://github.com/Suwayomi/tachiyomi-extension/actions/workflows/build_push.yml) | [![Discord](https://img.shields.io/discord/801021177333940224.svg?label=discord&labelColor=7289da&color=2c2f33&style=flat)](https://discord.gg/DDZdqZWaHA) |
@@ -7,15 +11,15 @@ This repository contains the Suwayomi extension for [Tachiyomi](https://github.c
 
 # Usage
 
-The Extension can be downloaded, installed, and uninstalled via the main Tachiyomi app and variants. They are installed and uninstalled like regular apps, in `.apk` format.
+The extension can be downloaded, installed, and uninstalled via the main Tachiyomi app and variants. They are installed and uninstalled like regular apps, in `.apk` format.
 
 [Add the extension repo to your app using this link](https://suwayomi.org/tachiyomi-extension)
 
-Or by manually adding this to the extension repos: `https://raw.githubusercontent.com/suwayomi/tachiyomi-extension/repo/index.min.json`
+Or by manually adding this to the extension repos: `https://github.com/suwayomi/tachiyomi-extension/raw/repo/index.pb`
 
 ## Downloads
 
-If you prefer to directly download the APK file, it is available directly in this GitHub repository in the [`repo` branch](https://github.com/suwayomi/tachiyomi-extension/tree/repo/apk).
+If you prefer to directly download the APK or JAR file, they are published as assets in this repository's [`repo` branch](https://github.com/suwayomi/tachiyomi-extension/releases).
 
 # Requests
 
@@ -33,11 +37,9 @@ Check out the repo's [issue backlog](https://github.com/suwayomi/tachiyomi-exten
 
 To get started with development, see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-It might also be good to read our [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
-
 ## Credit
 
-Parts of tachiyomi-extensions were adopted into this codebase, also licensed under `Apache License Version 2.0` and `Copyright 2015 Javier Tomás`.
+Parts of tachiyomi-extensions and [keiyoushi/extensions-source](https://github.com/keiyoushi/extensions-source) were adopted into this codebase, also licensed under `Apache License Version 2.0` and `Copyright 2015 Javier Tomás`.
 
 You can obtain a copy of `Apache License Version 2.0` from  http://www.apache.org/licenses/LICENSE-2.0
 
@@ -53,4 +55,7 @@ Changes to both codebases is licensed under `MPL v. 2.0` as the rest of this pro
 
 ## Disclaimer
 
-The developer of this application does not have any affiliation with the content providers available.
+This project does not have any affiliation with the content providers available.
+
+This project is not affiliated with Mihon/Tachiyomi. Don't ask for help about these extensions at the
+official support means of Mihon/Tachiyomi. All credits to the codebase goes to the original contributors.

@@ -1,5 +1,5 @@
 name: 🐞 Issue report
-description: Report a source issue in Tachiyomi
+description: Report a Suwayomi source issue
 labels: [Bug]
 body:
 
@@ -37,13 +37,13 @@ body:
       required: true
 
   - type: input
-    id: tachiyomi-version
+    id: mihon-version
     attributes:
-      label: App version
+      label: Mihon/Mihon fork version
       description: |
-        You can find your app version in **More → About**.
+        You can find your Mihon/Mihon fork version number in **More → About**.
       placeholder: |
-        Example: "0.15.1"
+        Example: "Mihon 0.20.1"
     validations:
       required: true
 
@@ -71,15 +71,29 @@ body:
       label: Acknowledgements
       description: Your issue will be closed if you haven't done these steps.
       options:
-        - label: I have searched the existing issues and this is a new ticket, **NOT** a duplicate or related to another open or closed issue.
+        - label: I have searched [existing issues](https://github.com/suwayomi/tachiyomi-extension/issues) both open & closed, and confirm that this is a new unreported issue.
           required: true
         - label: I have written a short but informative title.
           required: true
         - label: I have updated the app to the latest version.
           required: true
-        - label: I have updated all installed extensions.
+        - label: I have updated the extension to the latest version.
+          required: true
+        - label: I have tried the [troubleshooting guide](https://mihon.app/docs/guides/troubleshooting/).
           required: true
         - label: If this is an issue with the app itself, I should be opening an issue in the app repository.
           required: true
-        - label: I will fill out all of the requested information in this form.
+        - label: I will correctly fill out all of the requested information in this form.
           required: true
+
+  - type: textarea
+    attributes:
+      label: <!-- footer -->
+      description: Do **not** modify. This is a reminder for other users to vote.
+      value: |
+        ---
+
+        Add a :+1: [reaction] to [issues you find important].
+
+        [reaction]: https://github.blog/2016-03-10-add-reactions-to-pull-requests-issues-and-comments/
+        [issues you find important]: https://github.com/suwayomi/tachiyomi-extension/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc

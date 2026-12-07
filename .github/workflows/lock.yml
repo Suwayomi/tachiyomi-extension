@@ -6,14 +6,18 @@ on:
     - cron: '0 0 * * *'
   # Manual trigger
   workflow_dispatch:
-    inputs:
+
+permissions:
+  issues: write
+  pull-requests: write
 
 jobs:
   lock:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: dessant/lock-threads@v6
         with:
-          github-token: ${{ github.token }}
           issue-inactive-days: '2'
           pr-inactive-days: '2'
+          process-only: 'issues, prs'

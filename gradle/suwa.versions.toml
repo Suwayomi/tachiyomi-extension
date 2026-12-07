@@ -1,0 +1,8 @@
+[versions]
+apollo = "5.1.0"
+
+[libraries]
+apollo-runtime = { module = "com.apollographql.apollo:apollo-runtime", version.ref = "apollo" }
+
+[plugins]
+apollo = { id = "com.apollographql.apollo", version.ref = "apollo" }

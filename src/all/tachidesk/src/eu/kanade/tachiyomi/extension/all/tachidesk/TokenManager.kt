@@ -1,9 +1,9 @@
 package eu.kanade.tachiyomi.extension.all.tachidesk
 
 import android.util.Log
-import com.apollographql.apollo3.ApolloClient
-import com.apollographql.apollo3.api.http.HttpHeader
-import com.apollographql.apollo3.network.okHttpClient
+import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.api.http.HttpHeader
+import com.apollographql.apollo.network.okHttpClient
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.LoginMutation
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.RefreshTokenMutation
 import eu.kanade.tachiyomi.network.await
@@ -35,24 +35,20 @@ class TokenManager(private val mode: Tachidesk.AuthMode, private val user: Strin
         return headers.toList()
     }
 
-    fun token(): Any? {
-        return when (mode) {
-            Tachidesk.AuthMode.SIMPLE_LOGIN -> cookies
-            Tachidesk.AuthMode.UI_LOGIN -> TokenTuple(currentToken, refreshToken)
-            else -> null
-        }
+    fun token(): Any? = when (mode) {
+        Tachidesk.AuthMode.SIMPLE_LOGIN -> cookies
+        Tachidesk.AuthMode.UI_LOGIN -> TokenTuple(currentToken, refreshToken)
+        else -> null
     }
 
-    fun Request.Builder.addToken(): Request.Builder {
-        return when (mode) {
-            Tachidesk.AuthMode.BASIC_AUTH -> {
-                val credentials = Credentials.basic(user, pass)
-                this.header("Authorization", credentials)
-            }
-            Tachidesk.AuthMode.SIMPLE_LOGIN -> this.header("Cookie", cookies)
-            Tachidesk.AuthMode.UI_LOGIN -> this.header("Authorization", "Bearer $currentToken")
-            else -> this
+    fun Request.Builder.addToken(): Request.Builder = when (mode) {
+        Tachidesk.AuthMode.BASIC_AUTH -> {
+            val credentials = Credentials.basic(user, pass)
+            this.header("Authorization", credentials)
         }
+        Tachidesk.AuthMode.SIMPLE_LOGIN -> this.header("Cookie", cookies)
+        Tachidesk.AuthMode.UI_LOGIN -> this.header("Authorization", "Bearer $currentToken")
+        else -> this
     }
 
     suspend fun refresh(oldToken: Any?) {
@@ -126,12 +122,10 @@ class TokenManager(private val mode: Tachidesk.AuthMode, private val user: Strin
         }
     }
 
-    private fun createApolloClient(): ApolloClient {
-        return ApolloClient.Builder()
-            .serverUrl("$baseUrl/api/graphql")
-            .okHttpClient(baseClient)
-            .build()
-    }
+    private fun createApolloClient(): ApolloClient = ApolloClient.Builder()
+        .serverUrl("$baseUrl/api/graphql")
+        .okHttpClient(baseClient)
+        .build()
 
     companion object {
         private const val TAG = "Tachidesk.TokenManager"

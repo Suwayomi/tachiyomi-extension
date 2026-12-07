@@ -9,14 +9,13 @@ import androidx.preference.CheckBoxPreference
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceScreen
-import com.apollographql.apollo3.ApolloClient
-import com.apollographql.apollo3.api.Optional
-import com.apollographql.apollo3.network.okHttpClient
+import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.api.Optional
+import com.apollographql.apollo.network.okHttpClient
+import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.FetchMangaAndChaptersMutation
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetCategoriesQuery
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetChapterIdQuery
-import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetChaptersDataQuery
-import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetMangaAndChaptersMutation
-import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetMangaDataQuery
+import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetMangaAndChaptersDataQuery
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetPagesMutation
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.SearchMangaQuery
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.fragment.CategoryFragment
@@ -32,35 +31,34 @@ import eu.kanade.tachiyomi.source.UnmeteredSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.Filter.Sort.Selection
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.online.HttpSource
+import keiyoushi.annotation.Source
+import keiyoushi.source.KeiSource
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
+import keiyoushi.utils.getIntOrNull
+import keiyoushi.utils.getPreferencesLazy
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
 import okhttp3.Dns
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.Response
-import rx.Observable
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.concurrent.TimeUnit
@@ -68,9 +66,14 @@ import kotlin.CharSequence
 import kotlin.collections.any
 import kotlin.math.min
 
-class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
+@Source
+class Tachidesk(
+    override val lang: String = "all",
+    override val id: Long = 3100117499901280806L,
+) : KeiSource(),
+    ConfigurableSource,
+    UnmeteredSource {
     override val name = "Suwayomi"
-    override val id = 3100117499901280806L
 
     private val json: Json by lazy { Json { ignoreUnknownKeys = true } }
 
@@ -98,13 +101,11 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
         }
 
         private fun Response.isUnauthorized(): Boolean = this.code == 401 || this.isGraphQLUnauthorized()
-        private fun Response.isGraphQLUnauthorized(): Boolean {
-            return try {
-                val body = this.peekBody(Long.MAX_VALUE).byteStream().use { json.decodeFromStream<Outer>(it) }
-                body.errors.any { it.message.contains("suwayomi.tachidesk.server.user.UnauthorizedException") || it.message == "Unauthorized" }
-            } catch (_: Exception) {
-                false
-            }
+        private fun Response.isGraphQLUnauthorized(): Boolean = try {
+            val body = this.peekBody(Long.MAX_VALUE).byteStream().use { json.decodeFromStream<Outer>(it) }
+            body.errors.any { it.message.contains("suwayomi.tachidesk.server.user.UnauthorizedException") || it.message == "Unauthorized" }
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -118,12 +119,10 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
         }
     }
 
-    private fun createApolloClient(serverUrl: String): ApolloClient {
-        return ApolloClient.Builder()
-            .serverUrl("$serverUrl/api/graphql")
-            .okHttpClient(client)
-            .build()
-    }
+    private fun createApolloClient(serverUrl: String): ApolloClient = ApolloClient.Builder()
+        .serverUrl("$serverUrl/api/graphql")
+        .okHttpClient(client)
+        .build()
 
     override val baseUrl by lazy { getPrefBaseUrl() }
     private val apolloClient = lazy { createApolloClient(checkedBaseUrl) }
@@ -139,7 +138,6 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
             .associate { it[0].trim() to it[1].trim() }
     }
 
-    override val lang = "all"
     override val supportsLatest = true
 
     private val tokenManager = lazy {
@@ -156,122 +154,35 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
         )
     }
 
-    override val client: OkHttpClient =
-        network.client.newBuilder()
-            .dns(Dns.SYSTEM) // don't use DNS over HTTPS as it breaks IP addressing
-            .callTimeout(2, TimeUnit.MINUTES)
-            .addInterceptor(OkAuthorizationInterceptor(tokenManager))
-            .addInterceptor(CustomHeadersInterceptor())
-            .build()
+    override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = this.dns(Dns.SYSTEM) // don't use DNS over HTTPS as it breaks IP addressing
+        .callTimeout(2, TimeUnit.MINUTES)
+        .addInterceptor(OkAuthorizationInterceptor(tokenManager))
+        .addInterceptor(CustomHeadersInterceptor())
 
-    override fun headersBuilder(): Headers.Builder = Headers.Builder().apply {
+    override fun Headers.Builder.configureHeaders(): Headers.Builder {
         tokenManager.value.getHeaders().forEach {
             add(it.name, it.value)
         }
         customHttpHeaders.forEach { add(it.key, it.value) }
+        return this
     }
 
     // ------------- Popular Manga -------------
 
     // Route the popular manga view through search to avoid duplicate code path
-    override fun popularMangaRequest(page: Int): Request =
-        throw Exception("Not used")
-
-    override fun popularMangaParse(response: Response): MangasPage =
-        throw Exception("Not used")
-
-    override fun fetchPopularManga(page: Int): Observable<MangasPage> {
-        return fetchSearchManga(page, "", FilterList())
-    }
+    override suspend fun getPopularMangaList(page: Int): MangasPage = getSearchMangaList(page, "", FilterList())
 
     // ------------- Latest Manga -------------
 
-    override fun latestUpdatesRequest(page: Int): Request =
-        throw Exception("Not used")
+    override suspend fun getLatestMangaList(page: Int): MangasPage = getSearchMangaList(
+        page,
+        "",
+        FilterList(SortBy(sortByOptions).apply { state = Selection(3, false) }),
+    )
 
-    override fun latestUpdatesParse(response: Response): MangasPage =
-        throw Exception("Not used")
+    // ------------- Manga Details and Chapters -------------
 
-    override fun fetchLatestUpdates(page: Int): Observable<MangasPage> {
-        return fetchSearchManga(
-            page,
-            "",
-            FilterList(SortBy(sortByOptions).apply { state = Selection(3, false) }),
-        )
-    }
-
-    // ------------- Manga Details -------------
-
-    override fun getMangaUrl(manga: SManga): String {
-        return "$checkedBaseUrl/manga/${manga.url}"
-    }
-
-    override fun mangaDetailsRequest(manga: SManga) =
-        throw Exception("Not used")
-
-    override fun mangaDetailsParse(response: Response): SManga =
-        throw Exception("Not used")
-
-    private fun getMangaDetailsFlow(id: Int) = apolloClient.value
-        .query(
-            GetMangaDataQuery(id),
-        )
-        .toFlow()
-        .map { response ->
-            response.dataAssertNoErrors
-                .manga
-                .mangaFragment
-                .toSManga()
-        }
-
-    override fun fetchMangaDetails(manga: SManga): Observable<SManga> {
-        return runCatching {
-            if (fetchDataFromSource()) {
-                apolloClient.value
-                    .mutation(
-                        GetMangaAndChaptersMutation(
-                            manga.url.toInt(),
-                            fetchManga = true,
-                            fetchChapters = false
-                        ),
-                    )
-                    .toFlow()
-                    .map {
-                        it.dataAssertNoErrors
-                            .fetchMangaAndChapters!!
-                            .manga
-                            .mangaFragment
-                            .toSManga()
-                    }
-                    .catch { e ->
-                        if (e is CancellationException) {
-                            throw e
-                        }
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(
-                                Injekt.get<Application>(),
-                                "Failed to fetch manga: ${e.message}",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                        runCatching {
-                            emit(getMangaDetailsFlow(manga.url.toInt()).first())
-                        }.onFailure {
-                            if (it is CancellationException) {
-                                throw it.apply { addSuppressed(e) }
-                            }
-                            throw e.apply { addSuppressed(it) }
-                        }
-                    }
-            } else {
-                getMangaDetailsFlow(manga.url.toInt())
-            }.asObservable()
-        }.getOrElse {
-            Observable.error(it)
-        }
-    }
-
-    // ------------- Chapter -------------
+    override fun getMangaUrl(manga: SManga): String = "$checkedBaseUrl/manga/${manga.url}"
 
     override fun getChapterUrl(chapter: SChapter): String {
         val mangaId = chapter.url.substringBefore(' ', "")
@@ -279,129 +190,135 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
         return "$checkedBaseUrl/manga/$mangaId/chapter/$chapterSourceOrder"
     }
 
-    override fun chapterListRequest(manga: SManga): Request =
-        throw Exception("Not used")
-
-    override fun chapterListParse(response: Response): List<SChapter> =
-        throw Exception("Not used")
-
-    private fun getChapterListFlow(id: Int) = apolloClient.value
-        .query(
-            GetChaptersDataQuery(id),
+    private suspend fun getMangaAndChaptersData(
+        id: Int,
+        manga: SManga,
+        chapters: List<SChapter>,
+        getManga: Boolean,
+        getChapters: Boolean,
+    ): SMangaUpdate {
+        val response = apolloClient.value
+            .query(
+                GetMangaAndChaptersDataQuery(id, getManga, getChapters),
+            )
+            .execute()
+        val data = response.dataAssertNoErrors
+        return SMangaUpdate(
+            data.manga?.mangaFragment?.toSManga() ?: manga,
+            data.chapters?.nodes?.map { it.chapterFragment.toSChapter() } ?: chapters,
         )
-        .toFlow()
-        .map { response ->
-            response.dataAssertNoErrors
-                .chapters
-                .nodes
-                .sortedByDescending { it.chapterFragment.sourceOrder }
-                .map {
-                    it.chapterFragment.toSChapter()
-                }
-        }
+    }
 
-    override fun fetchChapterList(manga: SManga): Observable<List<SChapter>> {
-        return runCatching {
-            if (fetchDataFromSource()) {
-                apolloClient.value
-                    .mutation(
-                        GetMangaAndChaptersMutation(
-                            manga.url.toInt(),
-                            fetchManga = false,
-                            fetchChapters = true
-                        ),
-                    )
-                    .toFlow()
-                    .map { response ->
+    private suspend fun fetchMangaAndChaptersData(
+        id: Int,
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchManga: Boolean,
+        fetchChapters: Boolean,
+    ): SMangaUpdate {
+        val response = apolloClient.value
+            .mutation(
+                FetchMangaAndChaptersMutation(
+                    id,
+                    fetchManga = fetchManga,
+                    fetchChapters = fetchChapters,
+                ),
+            )
+            .execute()
+        val data = response.dataAssertNoErrors
+        return SMangaUpdate(
+            data.fetchMangaAndChapters?.manga?.mangaFragment?.toSManga() ?: manga,
+            data.fetchMangaAndChapters?.chapters
+                ?.sortedByDescending { it.chapterFragment.sourceOrder }
+                ?.map { it.chapterFragment.toSChapter() }
+                ?: chapters,
+        )
+    }
 
-                        response.dataAssertNoErrors
-                            .fetchMangaAndChapters!!
-                            .chapters
-                            .sortedByDescending { it.chapterFragment.sourceOrder }
-                            .map {
-                                it.chapterFragment.toSChapter()
-                            }
-                    }
-                    .catch { e ->
-                        if (e is CancellationException) {
-                            throw e
-                        }
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(
-                                Injekt.get<Application>(),
-                                "Failed to fetch chapters: ${e.message}",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                        runCatching {
-                            emit(getChapterListFlow(manga.url.toInt()).first())
-                        }.onFailure {
-                            if (it is CancellationException) {
-                                throw it.apply { addSuppressed(e) }
-                            }
-                            throw e.apply { addSuppressed(it) }
-                        }
-                    }
-            } else {
-                getChapterListFlow(manga.url.toInt())
-            }.asObservable()
-        }.getOrElse {
-            Observable.error(it)
+    override suspend fun getMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean,
+    ): SMangaUpdate = if (fetchDataFromSource()) {
+        try {
+            fetchMangaAndChaptersData(
+                manga.url.toInt(),
+                manga,
+                chapters,
+                fetchDetails,
+                fetchChapters,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(Injekt.get<Application>(), "Failed to fetch manga: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+            try {
+                getMangaAndChaptersData(
+                    manga.url.toInt(),
+                    manga,
+                    chapters,
+                    fetchDetails,
+                    fetchChapters,
+                )
+            } catch (fallback: CancellationException) {
+                throw fallback.apply { addSuppressed(e) }
+            } catch (fallback: Exception) {
+                throw e.apply { addSuppressed(fallback) }
+            }
         }
+    } else {
+        getMangaAndChaptersData(
+            manga.url.toInt(),
+            manga,
+            chapters,
+            fetchDetails,
+            fetchChapters,
+        )
     }
 
     // ------------- Page List -------------
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    override fun fetchPageList(chapter: SChapter): Observable<List<Page>> {
-        return runCatching {
+    override suspend fun getPageList(chapter: SChapter): List<Page> {
+        val chapterId = chapter.memo.getIntOrNull("id") ?: run {
             val mangaId = chapter.url.substringBefore(' ', "").toInt()
             val chapterSourceOrder = chapter.url.substringAfter(' ', "").toInt()
-            apolloClient.value
+
+            val response = apolloClient.value
                 .query(
                     GetChapterIdQuery(mangaId, chapterSourceOrder),
                 )
-                .toFlow()
-                .map {
-                    it.dataAssertNoErrors
-                        .chapters
-                        .nodes
-                        .single()
-                        .id
-                }
-                .flatMapLatest { chapterId ->
-                    apolloClient.value
-                        .mutation(
-                            GetPagesMutation(chapterId),
-                        )
-                        .toFlow()
-                        .map {
-                            it.dataAssertNoErrors
-                                .fetchChapterPages!!
-                                .pages
-                                .mapIndexed { index, url ->
-                                    Page(
-                                        index + 1,
-                                        "",
-                                        "$checkedBaseUrl$url",
-                                    )
-                                }
-                        }
-                }
-                .asObservable()
-        }.getOrElse {
-            Observable.error(it)
-        }
-    }
+                .execute()
 
-    override fun pageListRequest(chapter: SChapter) =
-        throw Exception("Not used")
+            response.dataAssertNoErrors
+                .chapters
+                .nodes
+                .single()
+                .id
+        }
+
+        val pages = apolloClient.value
+            .mutation(
+                GetPagesMutation(chapterId),
+            )
+            .execute()
+
+        return pages.dataAssertNoErrors
+            .fetchChapterPages!!
+            .pages
+            .mapIndexed { index, url ->
+                Page(
+                    index + 1,
+                    imageUrl = "$checkedBaseUrl$url",
+                )
+            }
+    }
 
     // ------------- Filters & Search -------------
 
-    private var categoryList: List<CategoryFragment> = emptyList()
-    private val defaultCategoryId: Int
-        get() = categoryList.firstOrNull()?.id ?: 0
+    override val supportsFilterFetching: Boolean = true
 
     private val resultsPerPageOptions = listOf(10, 15, 20, 25)
     private val defaultResultsPerPage = resultsPerPageOptions.first()
@@ -429,11 +346,11 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
     private val tagFilterModeIncludeString = "Include"
     private val tagFilterModeExcludeString = "Exclude"
 
-    class CategorySelect(categoryList: List<CategoryFragment>) :
-        Filter.Select<String>("Category", categoryList.map { it.name }.toTypedArray())
+    class CategorySelect(
+        val categoryList: List<FilterListData.CategoryItem>,
+    ) : Filter.Select<String>("Category", categoryList.map { it.name }.toTypedArray())
 
-    class ResultsPerPageSelect(options: List<Int>) :
-        Filter.Select<Int>("Results per page", options.toTypedArray())
+    class ResultsPerPageSelect(options: List<Int>) : Filter.Select<Int>("Results per page", options.toTypedArray())
 
     class SortBy(options: List<String>) :
         Filter.Sort(
@@ -442,11 +359,9 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
             Selection(0, true),
         )
 
-    class Tag(name: String, state: Int) :
-        Filter.TriState(name, state)
+    class Tag(name: String, state: Int) : Filter.TriState(name, state)
 
-    class TagFilterMode(type: String, tagModes: List<String>, defaultIndex: Int = 0) :
-        Filter.Select<String>(type, tagModes.toTypedArray(), defaultIndex)
+    class TagFilterMode(type: String, tagModes: List<String>, defaultIndex: Int = 0) : Filter.Select<String>(type, tagModes.toTypedArray(), defaultIndex)
 
     class TagSelector(tagList: List<String>) :
         Filter.Group<Tag>(
@@ -460,53 +375,65 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
         excludeString: String,
         includeDefaultIndex: Int = 0,
         excludeDefaultIndex: Int = 0,
-    ) :
-        Filter.Group<TagFilterMode>(
-            "Tag Filter Modes",
-            listOf(
-                TagFilterMode(includeString, tagModes, includeDefaultIndex),
-                TagFilterMode(excludeString, tagModes, excludeDefaultIndex),
-            ),
-        )
-
-    override fun getFilterList(): FilterList = FilterList(
-        Filter.Header("Press reset to refresh tag list and attempt to fetch categories."),
-        Filter.Header("Tag list shows only the tags of currently displayed manga."),
-        Filter.Header("\"All\" shows all manga regardless of category."),
-        CategorySelect(refreshCategoryList().let { categoryList }),
-        Filter.Separator(),
-        TagFilterModeGroup(
-            tagModes,
-            tagFilterModeIncludeString,
-            tagFilterModeExcludeString,
-            defaultIncludeTagModeIndex,
-            defaultExcludeTagModeIndex,
+    ) : Filter.Group<TagFilterMode>(
+        "Tag Filter Modes",
+        listOf(
+            TagFilterMode(includeString, tagModes, includeDefaultIndex),
+            TagFilterMode(excludeString, tagModes, excludeDefaultIndex),
         ),
-        TagSelector(tagList),
-        SortBy(sortByOptions),
-        ResultsPerPageSelect(resultsPerPageOptions),
     )
 
-    @OptIn(DelicateCoroutinesApi::class)
-    private fun refreshCategoryList() {
-        runCatching {
-            apolloClient.value
-                .query(
-                    GetCategoriesQuery(),
-                )
-                .toFlow()
-                .onEach { response ->
-                    categoryList = listOf(CategoryFragment(-1, "All")) +
-                        response.dataAssertNoErrors
-                            .categories
-                            .nodes
-                            .map { it.categoryFragment }
-                }
-                .catch {
-                    categoryList = emptyList()
-                }
-                .launchIn(GlobalScope)
+    @Serializable
+    class FilterListData(
+        val categories: List<CategoryItem>,
+    ) {
+        @Serializable
+        class CategoryItem(val name: String, val id: Int, val isDefault: Boolean = id == 0)
+    }
+
+    override suspend fun fetchFilterData(): JsonElement {
+        val response = apolloClient.value
+            .query(
+                GetCategoriesQuery(),
+            ).execute()
+
+        val categoryList = listOf(CategoryFragment(-1, "All")) +
+            response.dataAssertNoErrors
+                .categories
+                .nodes
+                .map { it.categoryFragment }
+
+        return json.encodeToJsonElement(
+            FilterListData(
+                categoryList.map {
+                    FilterListData.CategoryItem(it.name, it.id)
+                },
+            ),
+        )
+    }
+
+    override fun getFilterList(data: JsonElement?): FilterList {
+        val data = data?.let {
+            json.decodeFromJsonElement<FilterListData>(it)
         }
+
+        return FilterList(
+            Filter.Header("Press reset to refresh tag list and attempt to fetch categories."),
+            Filter.Header("Tag list shows only the tags of currently displayed manga."),
+            Filter.Header("\"All\" shows all manga regardless of category."),
+            CategorySelect(data?.categories.orEmpty()),
+            Filter.Separator(),
+            TagFilterModeGroup(
+                tagModes,
+                tagFilterModeIncludeString,
+                tagFilterModeExcludeString,
+                defaultIncludeTagModeIndex,
+                defaultExcludeTagModeIndex,
+            ),
+            TagSelector(tagList),
+            SortBy(sortByOptions),
+            ResultsPerPageSelect(resultsPerPageOptions),
+        )
     }
 
     private fun refreshTagList(mangaList: List<MangaFragment>) {
@@ -520,251 +447,221 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
             .filter { tag -> tag.trim() != "" }
     }
 
-    override fun searchMangaRequest(page: Int, query: String, filters: FilterList) =
-        throw Exception("Not used")
+    override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage {
+        // Embed search query and scope into URL params for processing in searchMangaParse
+        var currentCategory: FilterListData.CategoryItem? = null
+        var resultsPerPage = defaultResultsPerPage
+        var sortByIndex = defaultSortByIndex
+        var sortByAscending = true
+        val tagIncludeList = mutableListOf<String>()
+        val tagExcludeList = mutableListOf<String>()
+        var tagFilterIncludeModeIndex = defaultIncludeTagModeIndex
+        var tagFilterExcludeModeIndex = defaultExcludeTagModeIndex
 
-    override fun searchMangaParse(response: Response) =
-        throw Exception("Not used")
+        filters.forEach { filter ->
+            when (filter) {
+                is CategorySelect -> currentCategory = filter.categoryList.getOrNull(filter.state)
+                is ResultsPerPageSelect -> resultsPerPage = resultsPerPageOptions[filter.state]
+                is SortBy -> {
+                    sortByIndex = filter.state?.index ?: sortByIndex
+                    sortByAscending = filter.state?.ascending ?: sortByAscending
+                }
 
-    override fun fetchSearchManga(
-        page: Int,
-        query: String,
-        filters: FilterList,
-    ): Observable<MangasPage> {
-        return runCatching {
-            // Embed search query and scope into URL params for processing in searchMangaParse
-            var currentCategoryId = defaultCategoryId
-            var resultsPerPage = defaultResultsPerPage
-            var sortByIndex = defaultSortByIndex
-            var sortByAscending = true
-            val tagIncludeList = mutableListOf<String>()
-            val tagExcludeList = mutableListOf<String>()
-            var tagFilterIncludeModeIndex = defaultIncludeTagModeIndex
-            var tagFilterExcludeModeIndex = defaultExcludeTagModeIndex
+                is TagFilterModeGroup -> {
+                    filter.state.forEach { tagFilterMode ->
+                        when (tagFilterMode.name) {
+                            tagFilterModeIncludeString ->
+                                tagFilterIncludeModeIndex =
+                                    tagFilterMode.state
 
-            filters.forEach { filter ->
-                when (filter) {
-                    is CategorySelect -> currentCategoryId = categoryList[filter.state].id
-                    is ResultsPerPageSelect -> resultsPerPage = resultsPerPageOptions[filter.state]
-                    is SortBy -> {
-                        sortByIndex = filter.state?.index ?: sortByIndex
-                        sortByAscending = filter.state?.ascending ?: sortByAscending
-                    }
-                    is TagFilterModeGroup -> {
-                        filter.state.forEach { tagFilterMode ->
-                            when (tagFilterMode.name) {
-                                tagFilterModeIncludeString ->
-                                    tagFilterIncludeModeIndex =
-                                        tagFilterMode.state
-
-                                tagFilterModeExcludeString ->
-                                    tagFilterExcludeModeIndex =
-                                        tagFilterMode.state
-                            }
+                            tagFilterModeExcludeString ->
+                                tagFilterExcludeModeIndex =
+                                    tagFilterMode.state
                         }
                     }
+                }
 
-                    is TagSelector -> {
-                        filter.state.forEach { tagFilter ->
-                            when {
-                                tagFilter.isIncluded() -> tagIncludeList.add(tagFilter.name)
-                                tagFilter.isExcluded() -> tagExcludeList.add(tagFilter.name)
-                            }
+                is TagSelector -> {
+                    filter.state.forEach { tagFilter ->
+                        when {
+                            tagFilter.isIncluded() -> tagIncludeList.add(tagFilter.name)
+                            tagFilter.isExcluded() -> tagExcludeList.add(tagFilter.name)
                         }
                     }
-
-                    else -> {}
                 }
+
+                else -> {}
             }
-            val sortByProperty = sortByOptions[sortByIndex]
-            val tagFilterIncludeMode = tagModes[tagFilterIncludeModeIndex]
-            val tagFilterExcludeMode = tagModes[tagFilterExcludeModeIndex]
-
-            val filterInput = mutableListOf<MangaFilterInput>()
-            // Get URLs of categories to search
-            if (currentCategoryId >= 0) {
-                filterInput.add(
-                    MangaFilterInput(
-                        categoryId = Optional.present(
-                            if (currentCategoryId == 0) {
-                                IntFilterInput(
-                                    isNull = Optional.present(true),
-                                )
-                            } else {
-                                IntFilterInput(
-                                    equalTo = Optional.present(currentCategoryId),
-                                )
-                            },
-                        ),
-                    ),
-                )
-            }
-
-            val filterConfigs = mutableListOf<Triple<Boolean, String, List<String>>>()
-            if (tagExcludeList.isNotEmpty()) {
-                filterConfigs.add(
-                    Triple(
-                        false,
-                        tagFilterExcludeMode,
-                        tagExcludeList,
-                    ),
-                )
-            }
-            if (tagIncludeList.isNotEmpty()) {
-                filterConfigs.add(
-                    Triple(
-                        true,
-                        tagFilterIncludeMode,
-                        tagIncludeList,
-                    ),
-                )
-            }
-
-            filterConfigs.mapNotNullTo(filterInput) { config ->
-                val isInclude = config.first
-                val filterMode = config.second
-                val filteredTagList = config.third
-                val filterTagList = filteredTagList.map {
-                    MangaFilterInput(
-                        genre = Optional.present(
-                            if (isInclude) {
-                                StringFilterInput(
-                                    includesInsensitive = Optional.present(it),
-                                )
-                            } else {
-                                StringFilterInput(
-                                    notIncludesInsensitive = Optional.present(it),
-                                )
-                            },
-                        ),
-                    )
-                }
-                when (filterMode) {
-                    tagModeAndString -> MangaFilterInput(
-                        and = Optional.present(filterTagList),
-                    )
-                    tagModeOrString -> MangaFilterInput(
-                        or = Optional.present(filterTagList),
-                    )
-                    else -> null
-                }
-            }
-
-            // Filter according to search terms.
-            if (query.isNotEmpty()) {
-                val queryFilters = listOf(
-                    MangaFilterInput(
-                        title = Optional.present(
-                            StringFilterInput(includesInsensitive = Optional.present(query)),
-                        ),
-                    ),
-                    MangaFilterInput(
-                        url = Optional.present(
-                            StringFilterInput(includesInsensitive = Optional.present(query)),
-                        ),
-                    ),
-                    MangaFilterInput(
-                        artist = Optional.present(
-                            StringFilterInput(includesInsensitive = Optional.present(query)),
-                        ),
-                    ),
-                    MangaFilterInput(
-                        author = Optional.present(
-                            StringFilterInput(includesInsensitive = Optional.present(query)),
-                        ),
-                    ),
-                    MangaFilterInput(
-                        description = Optional.present(
-                            StringFilterInput(includesInsensitive = Optional.present(query)),
-                        ),
-                    ),
-                )
-                filterInput.add(
-                    MangaFilterInput(
-                        or = Optional.present(queryFilters),
-                    ),
-                )
-            }
-
-            val optionalFilterInput = if (filterInput.isNotEmpty()) {
-                Optional.present(filterInput)
-            } else {
-                Optional.absent()
-            }
-
-            // Construct a list of all manga in the required categories by querying each one
-            return apolloClient.value.query(
-                SearchMangaQuery(optionalFilterInput),
-            )
-                .toFlow()
-                .map { response ->
-                    response.dataAssertNoErrors.mangas.nodes.map { it.mangaFragment }
-                        .distinctBy { it.id }
-                }
-                .map { mangaList ->
-                    // Filter by tags
-                    var searchResults = mangaList.toList()
-
-                    // Sort results
-                    searchResults = when (sortByProperty) {
-                        "Title" -> searchResults.sortedBy { it.title }
-                        "Artist" -> searchResults.sortedBy { it.artist }
-                        "Author" -> searchResults.sortedBy { it.author }
-                        "Date added" -> searchResults.sortedBy { it.inLibraryAt }
-                        "Total chapters" -> searchResults.sortedBy { it.chapters.totalCount }
-                        "Latest uploaded chapter" -> searchResults.sortedBy { it.latestUploadedChapter?.uploadDate ?: 0 }
-                        "Latest fetched chapter" -> searchResults.sortedBy { it.latestFetchedChapter?.fetchedAt ?: 0 }
-                        "Recently read" -> searchResults.sortedBy { it.latestReadChapter?.lastReadAt ?: 0 }
-                        "Unread chapters" -> searchResults.sortedBy { it.unreadCount }
-                        "Downloaded chapters" -> searchResults.sortedBy { it.downloadCount }
-                        else -> searchResults
-                    }
-                    if (!sortByAscending) {
-                        searchResults = searchResults.asReversed()
-                    }
-
-                    // Get new list of tags from the search results
-                    refreshTagList(searchResults)
-
-                    // Paginate results
-                    val hasNextPage: Boolean
-                    with(paginateResults(searchResults, page, resultsPerPage)) {
-                        searchResults = first
-                        hasNextPage = second
-                    }
-
-                    MangasPage(searchResults.map { mangaData -> mangaData.toSManga() }, hasNextPage)
-                }
-                .asObservable()
-        }.getOrElse {
-            Observable.error(it)
         }
+        val sortByProperty = sortByOptions[sortByIndex]
+        val tagFilterIncludeMode = tagModes[tagFilterIncludeModeIndex]
+        val tagFilterExcludeMode = tagModes[tagFilterExcludeModeIndex]
+
+        val filterInput = mutableListOf<MangaFilterInput>()
+        // Get URLs of categories to search
+        if (currentCategory != null) {
+            filterInput.add(
+                MangaFilterInput(
+                    categoryId = Optional.present(
+                        if (currentCategory.isDefault) {
+                            IntFilterInput(
+                                isNull = Optional.present(true),
+                            )
+                        } else {
+                            IntFilterInput(
+                                equalTo = Optional.present(currentCategory.id),
+                            )
+                        },
+                    ),
+                ),
+            )
+        }
+
+        val filterConfigs = mutableListOf<Triple<Boolean, String, List<String>>>()
+        if (tagExcludeList.isNotEmpty()) {
+            filterConfigs.add(
+                Triple(
+                    false,
+                    tagFilterExcludeMode,
+                    tagExcludeList,
+                ),
+            )
+        }
+        if (tagIncludeList.isNotEmpty()) {
+            filterConfigs.add(
+                Triple(
+                    true,
+                    tagFilterIncludeMode,
+                    tagIncludeList,
+                ),
+            )
+        }
+
+        filterConfigs.mapNotNullTo(filterInput) { config ->
+            val isInclude = config.first
+            val filterMode = config.second
+            val filteredTagList = config.third
+            val filterTagList = filteredTagList.map {
+                MangaFilterInput(
+                    genre = Optional.present(
+                        if (isInclude) {
+                            StringFilterInput(
+                                includesInsensitive = Optional.present(it),
+                            )
+                        } else {
+                            StringFilterInput(
+                                notIncludesInsensitive = Optional.present(it),
+                            )
+                        },
+                    ),
+                )
+            }
+            when (filterMode) {
+                tagModeAndString -> MangaFilterInput(
+                    and = Optional.present(filterTagList),
+                )
+
+                tagModeOrString -> MangaFilterInput(
+                    or = Optional.present(filterTagList),
+                )
+
+                else -> null
+            }
+        }
+
+        // Filter according to search terms.
+        if (query.isNotEmpty()) {
+            val queryFilters = listOf(
+                MangaFilterInput(
+                    title = Optional.present(
+                        StringFilterInput(includesInsensitive = Optional.present(query)),
+                    ),
+                ),
+                MangaFilterInput(
+                    url = Optional.present(
+                        StringFilterInput(includesInsensitive = Optional.present(query)),
+                    ),
+                ),
+                MangaFilterInput(
+                    artist = Optional.present(
+                        StringFilterInput(includesInsensitive = Optional.present(query)),
+                    ),
+                ),
+                MangaFilterInput(
+                    author = Optional.present(
+                        StringFilterInput(includesInsensitive = Optional.present(query)),
+                    ),
+                ),
+                MangaFilterInput(
+                    description = Optional.present(
+                        StringFilterInput(includesInsensitive = Optional.present(query)),
+                    ),
+                ),
+            )
+            filterInput.add(
+                MangaFilterInput(
+                    or = Optional.present(queryFilters),
+                ),
+            )
+        }
+
+        val optionalFilterInput = if (filterInput.isNotEmpty()) {
+            Optional.present(filterInput)
+        } else {
+            Optional.absent()
+        }
+
+        // Construct a list of all manga in the required categories by querying each one
+        val response = apolloClient.value.query(
+            SearchMangaQuery(optionalFilterInput),
+        ).execute()
+
+        val mangaList = response.dataAssertNoErrors
+            .mangas
+            .nodes
+            .map { it.mangaFragment }
+            .distinctBy { it.id }
+
+        // Filter by tags
+        var searchResults = mangaList.toList()
+
+        // Sort results
+        searchResults = when (sortByProperty) {
+            "Title" -> searchResults.sortedBy { it.title }
+            "Artist" -> searchResults.sortedBy { it.artist }
+            "Author" -> searchResults.sortedBy { it.author }
+            "Date added" -> searchResults.sortedBy { it.inLibraryAt }
+            "Total chapters" -> searchResults.sortedBy { it.chapters.totalCount }
+            "Latest uploaded chapter" -> searchResults.sortedBy { it.latestUploadedChapter?.uploadDate ?: 0 }
+            "Latest fetched chapter" -> searchResults.sortedBy { it.latestFetchedChapter?.fetchedAt ?: 0 }
+            "Recently read" -> searchResults.sortedBy { it.latestReadChapter?.lastReadAt ?: 0 }
+            "Unread chapters" -> searchResults.sortedBy { it.unreadCount }
+            "Downloaded chapters" -> searchResults.sortedBy { it.downloadCount }
+            else -> searchResults
+        }
+        if (!sortByAscending) {
+            searchResults = searchResults.asReversed()
+        }
+
+        // Get new list of tags from the search results
+        refreshTagList(searchResults)
+
+        // Paginate results
+        val hasNextPage: Boolean
+        with(paginateResults(searchResults, page, resultsPerPage)) {
+            searchResults = first
+            hasNextPage = second
+        }
+
+        return MangasPage(searchResults.map { mangaData -> mangaData.toSManga() }, hasNextPage)
     }
 
     // ------------- Images -------------
-    override fun imageRequest(page: Page) = GET(page.imageUrl!!, headers)
+    override fun getImageRequest(page: Page) = GET(page.imageUrl!!, headers)
 
     // ------------- Settings -------------
 
-    private val preferences: SharedPreferences by lazy {
-        Injekt.get<Application>().getSharedPreferences("source_$id", 0x0000)
-    }
-
-    init {
-        val preferencesMap = mapOf(
-            ADDRESS_TITLE to ADDRESS_DEFAULT,
-            LOGIN_TITLE to LOGIN_DEFAULT,
-            PASSWORD_TITLE to PASSWORD_DEFAULT,
-        )
-
-        preferencesMap.forEach { (key, defaultValue) ->
-            val initBase = preferences.getString(key, defaultValue)!!
-
-            if (initBase.isNotBlank()) {
-                refreshCategoryList()
-            }
-        }
-    }
+    private val preferences: SharedPreferences by getPreferencesLazy()
 
     // ------------- Preferences -------------
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
@@ -779,70 +676,64 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
     }
 
     /** boilerplate for [EditTextPreference] */
-    private fun PreferenceScreen.editTextPreference(title: String, default: String, value: String, isPassword: Boolean = false, placeholder: String, key: String, dialogMessage: String? = null): EditTextPreference {
-        return EditTextPreference(context).apply {
-            this.key = title
-            this.title = title
-            summary = value.ifEmpty { placeholder }
-            this.setDefaultValue(default)
-            dialogTitle = title
-            this.dialogMessage = dialogMessage
+    private fun PreferenceScreen.editTextPreference(title: String, default: String, value: String, isPassword: Boolean = false, placeholder: String, key: String, dialogMessage: String? = null): EditTextPreference = EditTextPreference(context).apply {
+        this.key = title
+        this.title = title
+        summary = value.ifEmpty { placeholder }
+        this.setDefaultValue(default)
+        dialogTitle = title
+        this.dialogMessage = dialogMessage
 
-            if (isPassword) {
-                setOnBindEditTextListener {
-                    it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                }
+        if (isPassword) {
+            setOnBindEditTextListener {
+                it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
+        }
 
-            setOnPreferenceChangeListener { _, newValue ->
-                try {
-                    val res = preferences.edit().putString(key, newValue as String).commit()
-                    Toast.makeText(context, "Restart Tachiyomi to apply new setting.", Toast.LENGTH_LONG).show()
-                    res
-                } catch (e: Exception) {
-                    Log.e(TAG, "Exception while setting text preference", e)
-                    false
-                }
+        setOnPreferenceChangeListener { _, newValue ->
+            try {
+                val res = preferences.edit().putString(key, newValue as String).commit()
+                Toast.makeText(context, "Restart Tachiyomi to apply new setting.", Toast.LENGTH_LONG).show()
+                res
+            } catch (e: Exception) {
+                Log.e(TAG, "Exception while setting text preference", e)
+                false
             }
         }
     }
 
-    private fun PreferenceScreen.editListPreference(title: String, default: String, value: String, entries: List<CharSequence>, entryValues: List<CharSequence>, placeholder: String, key: String): ListPreference {
-        return ListPreference(context).apply {
-            this.key = title
-            this.title = title
-            this.entries = entries.toTypedArray()
-            this.entryValues = entryValues.toTypedArray()
-            summary = value.ifEmpty { placeholder }
-            this.setDefaultValue(default)
+    private fun PreferenceScreen.editListPreference(title: String, default: String, value: String, entries: List<CharSequence>, entryValues: List<CharSequence>, placeholder: String, key: String): ListPreference = ListPreference(context).apply {
+        this.key = title
+        this.title = title
+        this.entries = entries.toTypedArray()
+        this.entryValues = entryValues.toTypedArray()
+        summary = value.ifEmpty { placeholder }
+        this.setDefaultValue(default)
 
-            setOnPreferenceChangeListener { _, newValue ->
-                try {
-                    val res = preferences.edit().putString(key, newValue as String).commit()
-                    Toast.makeText(context, "Restart Tachiyomi to apply new setting.", Toast.LENGTH_LONG).show()
-                    res
-                } catch (e: Exception) {
-                    Log.e(TAG, "Exception while setting text preference", e)
-                    false
-                }
+        setOnPreferenceChangeListener { _, newValue ->
+            try {
+                val res = preferences.edit().putString(key, newValue as String).commit()
+                Toast.makeText(context, "Restart Tachiyomi to apply new setting.", Toast.LENGTH_LONG).show()
+                res
+            } catch (e: Exception) {
+                Log.e(TAG, "Exception while setting text preference", e)
+                false
             }
         }
     }
 
-    private fun PreferenceScreen.checkBoxPreference(title: String, default: Boolean, placeholder: String, key: String): CheckBoxPreference {
-        return CheckBoxPreference(context).apply {
-            this.key = title
-            this.title = title
-            summary = placeholder
-            this.setDefaultValue(default)
+    private fun PreferenceScreen.checkBoxPreference(title: String, default: Boolean, placeholder: String, key: String): CheckBoxPreference = CheckBoxPreference(context).apply {
+        this.key = title
+        this.title = title
+        summary = placeholder
+        this.setDefaultValue(default)
 
-            setOnPreferenceChangeListener { _, newValue ->
-                try {
-                    preferences.edit().putBoolean(key, newValue as Boolean).commit()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Exception while setting boolean preference", e)
-                    false
-                }
+        setOnPreferenceChangeListener { _, newValue ->
+            try {
+                preferences.edit().putBoolean(key, newValue as Boolean).commit()
+            } catch (e: Exception) {
+                Log.e(TAG, "Exception while setting boolean preference", e)
+                false
             }
         }
     }
@@ -893,15 +784,9 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
         private const val TAG = "Tachidesk"
     }
 
-    // ------------- Not Used -------------
-
-    override fun pageListParse(response: Response): List<Page> = throw Exception("Not used")
-
-    override fun imageUrlParse(response: Response): String = throw Exception("Not used")
-
     // ------------- Util -------------
 
-    private fun MangaFragment.toSManga() = SManga.create().also {
+    private fun MangaFragment.toSManga(): SManga {
         var desc = description
         if (getPrefMentionSourceInDescription() && source != null) {
             val append = "\n\n**Source:** " + if (realUrl == null) {
@@ -909,37 +794,38 @@ class Tachidesk : ConfigurableSource, UnmeteredSource, HttpSource() {
             } else {
                 "[${source.displayName}]($realUrl)"
             }
-            if (desc == null) {
-                desc = append
-            } else {
-                desc += append
-            }
+            desc = if (desc == null) append else desc + append
         }
-        it.url = id.toString()
-        it.title = title
-        it.thumbnail_url = "$cleanUrl$thumbnailUrl"
-        it.artist = artist
-        it.author = author
-        it.description = desc
-        it.genre = genre.joinToString(", ")
-        it.status = when (status) {
-            MangaStatus.ONGOING -> SManga.ONGOING
-            MangaStatus.COMPLETED -> SManga.COMPLETED
-            MangaStatus.LICENSED -> SManga.LICENSED
-            MangaStatus.PUBLISHING_FINISHED -> SManga.PUBLISHING_FINISHED
-            MangaStatus.CANCELLED -> SManga.CANCELLED
-            MangaStatus.ON_HIATUS -> SManga.ON_HIATUS
-            MangaStatus.UNKNOWN, MangaStatus.UNKNOWN__ -> SManga.UNKNOWN
-        }
+        return SManga(
+            url = id.toString(),
+            title = title,
+            thumbnailUrl = thumbnailUrl?.let { url -> "$cleanUrl$url" },
+            artist = artist,
+            author = author,
+            status = when (status) {
+                MangaStatus.ONGOING -> SManga.Status.ONGOING
+                MangaStatus.COMPLETED -> SManga.Status.COMPLETED
+                MangaStatus.LICENSED -> SManga.Status.LICENSED
+                MangaStatus.PUBLISHING_FINISHED -> SManga.Status.PUBLISHING_FINISHED
+                MangaStatus.CANCELLED -> SManga.Status.CANCELLED
+                MangaStatus.ON_HIATUS -> SManga.Status.ON_HIATUS
+                MangaStatus.UNKNOWN, MangaStatus.UNKNOWN__ -> SManga.Status.UNKNOWN
+            },
+            description = desc,
+            genre = genre.joinToString(),
+        )
     }
 
-    private fun ChapterFragment.toSChapter() = SChapter.create().also {
-        it.url = "$mangaId $sourceOrder"
-        it.name = name
-        it.date_upload = uploadDate
-        it.scanlator = scanlator
-        it.chapter_number = chapterNumber.toString().toFloat()
-    }
+    private fun ChapterFragment.toSChapter() = SChapter(
+        url = "$mangaId $sourceOrder",
+        name = name,
+        chapterNumber = chapterNumber.toString().toFloat(),
+        scanlator = scanlator,
+        dateUpload = uploadDate,
+        memo = buildJsonObject {
+            put("id", id)
+        },
+    )
 
     private val cleanUrl: String
         get(): String = baseUrl.trimEnd('/')

@@ -4,96 +4,158 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - '**.md'
-      - '.github/workflows/issue_moderator.yml'
+    paths:
+      - '**'
+      - '!**.md'
+      - '!.github/**'
+      - '.github/scripts/**'
+      - '.github/workflows/build_push.yml'
+  workflow_dispatch:
+
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: true
 
 env:
-  CI_CHUNK_SIZE: 65
+  CI_CHUNK_SIZE: 80
+  IS_PR_CHECK: false
 
 jobs:
-  build_individual:
-    name: Build individual modules
+  prepare:
+    name: Prepare job
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.generate-matrices.outputs.matrix }}
+      delete: ${{ steps.generate-matrices.outputs.delete }}
     steps:
       - name: Checkout main branch
-        uses: actions/checkout@v4
-
-      - name: Set up JDK
-        uses: actions/setup-java@v4
+        uses: actions/checkout@v7
         with:
-          java-version: 17
-          distribution: adopt
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+      - name: Get last successful CI commit
+        uses: nrwl/nx-set-shas@afb73a62d26e41464e9254689e1fd6122ee683c1 # v5.0.1
+        with:
+          fallback-sha: 4b825dc642cb6eb9a060e54bf8d69288fbee4904 # empty tree
+
+      - id: generate-matrices
+        name: Create output matrices
+        run: |
+          python ./.github/scripts/generate-build-matrices.py "$NX_BASE"
+
+  build:
+    name: Build extensions (${{ matrix.chunk.number }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ toJson(fromJson(needs.prepare.outputs.matrix).chunk) != '[]' }}
+    strategy:
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          java-version: 25
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ matrix.chunk.number > 1 }}
 
       - name: Prepare signing key
         run: |
           echo ${{ secrets.SIGNING_KEY }} | base64 -d > signingkey.jks
 
-      - name: Build extensions (chunk ${{ matrix.chunk }})
+      - name: Build extensions (${{ matrix.chunk.number }})
         env:
+          MODULES: ${{ join(matrix.chunk.modules, ' ') }}
           ALIAS: ${{ secrets.ALIAS }}
           KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: |
+          TASKS=()
+          for module in $MODULES; do
+            TASKS+=("${module}:assembleRelease")
+          done
+          ./gradlew "${TASKS[@]}"
 
-      - name: Upload APKs
-        uses: actions/upload-artifact@v4
+      - name: Upload APKs (${{ matrix.chunk.number }})
+        uses: actions/upload-artifact@v7
         if: "github.repository == 'suwayomi/tachiyomi-extension'"
         with:
-          name: "individual-apks"
-          path: "**/*.apk"
+          name: "individual-apks-${{ matrix.chunk.number }}"
+          path: |
+            **/build/outputs/apk/release/*.apk
+            **/build/outputs/jar/release/*.jar
+            **/build/keiyoushi-source-info.json
           retention-days: 1
 
       - name: Clean up CI files
+        if: always()
         run: rm signingkey.jks
 
-  publish_repo:
-    name: Publish repo
-    needs:
-      - build_individual
-    if: "github.repository == 'suwayomi/tachiyomi-extension'"
+  publish:
+    name: Publish extension repo
+    needs: [prepare, build]
+    # Run whenever there's anything to publish, new/changed builds OR only deletions
+    if: >-
+      always() &&
+      github.repository == 'suwayomi/tachiyomi-extension' &&
+      needs.prepare.result == 'success' &&
+      needs.build.result != 'failure' &&
+      needs.build.result != 'cancelled' &&
+      needs.prepare.outputs.delete != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Download APK artifacts
-        uses: actions/download-artifact@v4
+        if: needs.build.result == 'success'
+        uses: actions/download-artifact@v8
         with:
           path: ~/apk-artifacts
 
-      - name: Set up JDK
-        uses: actions/setup-java@v4
-        with:
-          java-version: 17
-          distribution: adopt
-
       - name: Checkout main branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           path: main
-
-      - name: Create repo artifacts
-        run: |
-          cd main
-          ./.github/scripts/move-apks.sh
-          INSPECTOR_LINK="$(curl -s "https://api.github.com/repos/tachiyomiorg/tachiyomi-extensions-inspector/releases/latest" | jq -r '.assets[0].browser_download_url')"
-          curl -L "$INSPECTOR_LINK" -o ./Inspector.jar
-          java -jar ./Inspector.jar "apk" "output.json" "tmp"
-          ./.github/scripts/create-repo.sh
+          persist-credentials: false
 
       - name: Checkout repo branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
+          token: ${{ secrets.BOT_PAT }}
           ref: repo
           path: repo
+          persist-credentials: true
 
-      - name: Deploy repo
+      - name: Publish and deploy repo
+        env:
+          DELETE: ${{ needs.prepare.outputs.delete }}
+          GH_TOKEN: ${{ secrets.BOT_PAT }}
         run: |
           cd repo
-          ../main/.github/scripts/commit-repo.sh
+          pip install protobuf
+          python -u ../main/.github/scripts/publish-repo.py "$DELETE" "$GITHUB_SHA"
+          git config --global user.email "81182076+suwayomi-bot@users.noreply.github.com"
+          git config --global user.name "suwayomi-bot"
+          git status
+          if [ -n "$(git status --porcelain)" ]; then
+            git add .
+            git commit -m "Update extensions repo"
+            git push
+            curl https://purge.jsdelivr.net/gh/suwayomi/tachiyomi-extension@repo/index.json
+            curl https://purge.jsdelivr.net/gh/suwayomi/tachiyomi-extension@repo/index.pb
+          else
+            echo "No changes to commit"
+          fi
