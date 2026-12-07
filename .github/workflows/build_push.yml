@@ -145,7 +145,7 @@ jobs:
           GH_TOKEN: ${{ secrets.BOT_PAT }}
         run: |
           cd repo
-          pip install protobuf
+          python -m pip install --user --upgrade protobuf
           python -u ../main/.github/scripts/publish-repo.py "$DELETE" "$GITHUB_SHA"
           git config --global user.email "81182076+suwayomi-bot@users.noreply.github.com"
           git config --global user.name "suwayomi-bot"
