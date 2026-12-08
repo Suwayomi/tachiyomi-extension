@@ -12,13 +12,13 @@
         "name": "Suwayomi",
         "packageName": "eu.kanade.tachiyomi.extension.all.tachidesk",
         "resources": {
-          "apkUrl": "https://github.com/suwayomi/tachiyomi-extension/releases/download/a0b0886/tachiyomi-all.tachidesk-v1.6.30.apk",
+          "apkUrl": "https://github.com/Suwayomi/tachiyomi-extension/releases/download/8638db7/tachiyomi-all.tachidesk-v1.6.31.apk",
           "iconUrl": "https://cdn.jsdelivr.net/gh/suwayomi/tachiyomi-extension@main/src/all/tachidesk/res/mipmap-xhdpi/ic_launcher.png",
-          "jarUrl": "https://github.com/suwayomi/tachiyomi-extension/releases/download/a0b0886/tachiyomi-all.tachidesk-v1.6.30.jar"
+          "jarUrl": "https://github.com/Suwayomi/tachiyomi-extension/releases/download/8638db7/tachiyomi-all.tachidesk-v1.6.31.jar"
         },
         "extensionLib": "1.6",
-        "versionCode": "106030",
-        "versionName": "1.6.30",
+        "versionCode": "106031",
+        "versionName": "1.6.31",
         "contentWarning": "CONTENT_WARNING_SAFE",
         "sources": [
           {
