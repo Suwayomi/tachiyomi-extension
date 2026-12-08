@@ -1,0 +1,8 @@
+{
+  "index_v2": "https://github.com/suwayomi/tachiyomi-extension/raw/repo/index.pb",
+  "meta": {
+    "name": "Suwayomi",
+    "website": "https://suwayomi.org/",
+    "signingKeyFingerprint": "263228f0827ca0b66e8aad8eba50d71c0f13927fe6912520f8a05f19667283bc"
+  }
+}
