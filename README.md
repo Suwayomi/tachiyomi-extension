@@ -7,11 +7,11 @@
 | [![CI](https://github.com/Suwayomi/tachiyomi-extension/actions/workflows/build_push.yml/badge.svg?event=push)](https://github.com/Suwayomi/tachiyomi-extension/actions/workflows/build_push.yml) | [![Discord](https://img.shields.io/discord/801021177333940224.svg?label=discord&labelColor=7289da&color=2c2f33&style=flat)](https://discord.gg/DDZdqZWaHA) |
 
 # ![app icon](./.github/readme-images/app-icon.png)Suwayomi Extension
-This repository contains the Suwayomi extension for [Tachiyomi](https://github.com/tachiyomiorg/tachiyomi) and variants.
+This repository contains the Suwayomi extension for [Mihon](https://github.com/mihonapp/mihon).
 
 # Usage
 
-The extension can be downloaded, installed, and uninstalled via the main Tachiyomi app and variants. They are installed and uninstalled like regular apps, in `.apk` format.
+The extension can be downloaded, installed, and uninstalled via the extension installer in Mihon. They are installed and uninstalled like regular apps, in `.apk` format.
 
 [Add the extension repo to your app using this link](https://suwayomi.org/tachiyomi-extension)
 
