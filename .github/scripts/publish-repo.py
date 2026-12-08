@@ -198,7 +198,7 @@ final_extensions.extend(ext for ext, _, _, _, _ in new_extensions)
 final_extensions.sort(key=lambda ext: ext.packageName)
 
 index = index_pb2.Index(
-    name="Suwayomi Extension Repo",
+    name="Suwayomi",
     badgeLabel="Suwayomi",
     signingKey="263228f0827ca0b66e8aad8eba50d71c0f13927fe6912520f8a05f19667283bc",
     contact=index_pb2.Contact(
