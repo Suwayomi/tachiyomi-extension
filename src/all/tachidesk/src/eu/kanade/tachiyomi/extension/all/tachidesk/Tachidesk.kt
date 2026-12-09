@@ -113,10 +113,11 @@ class Tachidesk(
 
     private inner class CustomHeadersInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
-            if (customHttpHeaders.isEmpty()) return chain.proceed(chain.request())
+            val headers = customHttpHeaders
+            if (headers.isEmpty()) return chain.proceed(chain.request())
 
             val builder = chain.request().newBuilder()
-            customHttpHeaders.forEach { builder.header(it.key, it.value) }
+            headers.forEach { builder.header(it.key, it.value) }
             return chain.proceed(builder.build())
         }
     }
@@ -126,26 +127,35 @@ class Tachidesk(
         .okHttpClient(client)
         .build()
 
-    override val baseUrl by lazy { getPrefBaseUrl() }
-    private val apolloClient = lazy { createApolloClient(checkedBaseUrl) }
-    private val baseAuthMode by lazy { getPrefBaseAuthMode() }
-    private val baseLogin by lazy { getPrefBaseLogin() }
-    private val basePassword by lazy { getPrefBasePassword() }
+    override val baseUrl: String
+        get() = getPrefBaseUrl()
 
-    private val customHttpHeaders by lazy {
-        getPrefCustomHttpHeaders().lineSequence()
+    private var cachedApolloClient: ApolloClient? = null
+    private var cachedApolloBaseUrl: String? = null
+
+    private val apolloClient: ApolloClient
+        get() {
+            val url = checkedBaseUrl
+            cachedApolloClient?.let { if (cachedApolloBaseUrl == url) return it }
+            return createApolloClient(url).also {
+                cachedApolloClient = it
+                cachedApolloBaseUrl = url
+            }
+        }
+
+    private val customHttpHeaders: Map<String, String>
+        get() = getPrefCustomHttpHeaders().lineSequence()
             .filter(String::isNotBlank)
             .map { it.split(":", limit = 2) }
             .filter { it.size == 2 }
             .associate { it[0].trim() to it[1].trim() }
-    }
 
     private val tokenManager = lazy {
         TokenManager(
-            baseAuthMode,
-            baseLogin,
-            basePassword,
-            checkedBaseUrl,
+            { getPrefBaseAuthMode() },
+            { getPrefBaseLogin() },
+            { getPrefBasePassword() },
+            { checkedBaseUrl },
             network.client.newBuilder()
                 .dns(Dns.SYSTEM) // don't use DNS over HTTPS as it breaks IP addressing
                 .callTimeout(2, TimeUnit.MINUTES)
@@ -197,7 +207,7 @@ class Tachidesk(
         getManga: Boolean,
         getChapters: Boolean,
     ): SMangaUpdate {
-        val response = apolloClient.value
+        val response = apolloClient
             .query(
                 GetMangaAndChaptersDataQuery(id, getManga, getChapters),
             )
@@ -216,7 +226,7 @@ class Tachidesk(
         fetchManga: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate {
-        val response = apolloClient.value
+        val response = apolloClient
             .mutation(
                 FetchMangaAndChaptersMutation(
                     id,
@@ -287,7 +297,7 @@ class Tachidesk(
             val mangaId = chapter.url.substringBefore(' ', "").toInt()
             val chapterSourceOrder = chapter.url.substringAfter(' ', "").toInt()
 
-            val response = apolloClient.value
+            val response = apolloClient
                 .query(
                     GetChapterIdQuery(mangaId, chapterSourceOrder),
                 )
@@ -300,7 +310,7 @@ class Tachidesk(
                 .id
         }
 
-        val pages = apolloClient.value
+        val pages = apolloClient
             .mutation(
                 GetPagesMutation(chapterId),
             )
@@ -393,7 +403,7 @@ class Tachidesk(
     }
 
     override suspend fun fetchFilterData(): JsonElement {
-        val response = apolloClient.value
+        val response = apolloClient
             .query(
                 GetCategoriesQuery(),
             ).execute()
@@ -611,7 +621,7 @@ class Tachidesk(
         }
 
         // Construct a list of all manga in the required categories by querying each one
-        val response = apolloClient.value.query(
+        val response = apolloClient.query(
             SearchMangaQuery(optionalFilterInput),
         ).execute()
 
@@ -662,9 +672,9 @@ class Tachidesk(
     // ------------- Preferences -------------
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
         screen.addPreference(screen.editTextPreference(ADDRESS_TITLE, ADDRESS_DEFAULT, baseUrl, false, "i.e. http://192.168.1.115:4567", ADDRESS_TITLE))
-        screen.addPreference(screen.editListPreference(MODE_TITLE, MODE_DEFAULT, baseAuthMode.title, AuthMode.entries.map { it.title }, AuthMode.entries.map { it.toString() }, "Must match Suwayomi's auth_mode setting", MODE_TITLE))
-        screen.addPreference(screen.editTextPreference(LOGIN_TITLE, LOGIN_DEFAULT, baseLogin, false, "", LOGIN_KEY))
-        screen.addPreference(screen.editTextPreference(PASSWORD_TITLE, PASSWORD_DEFAULT, basePassword, true, "", PASSWORD_KEY))
+        screen.addPreference(screen.editListPreference(MODE_TITLE, MODE_DEFAULT, getPrefBaseAuthMode().title, AuthMode.entries.map { it.title }, AuthMode.entries.map { it.toString() }, "Must match Suwayomi's auth_mode setting", MODE_TITLE))
+        screen.addPreference(screen.editTextPreference(LOGIN_TITLE, LOGIN_DEFAULT, getPrefBaseLogin(), false, "", LOGIN_KEY))
+        screen.addPreference(screen.editTextPreference(PASSWORD_TITLE, PASSWORD_DEFAULT, getPrefBasePassword(), true, "", PASSWORD_KEY))
         screen.addPreference(screen.checkBoxPreference(TRACKER_DELETE_TITLE, TRACKER_DELETE_DEFAULT, "", TRACKER_DELETE_KEY))
         screen.addPreference(screen.checkBoxPreference(FETCH_DATA_FROM_SOURCE_TITLE, FETCH_DATA_FROM_SOURCE_DEFAULT, "", FETCH_DATA_FROM_SOURCE_TITLE))
         screen.addPreference(screen.checkBoxPreference(MENTION_SOURCE_IN_DESCRIPTION_TITLE, MENTION_SOURCE_IN_DESCRIPTION_DEFAULT, "", MENTION_SOURCE_IN_DESCRIPTION_KEY))
@@ -672,7 +682,7 @@ class Tachidesk(
     }
 
     /** boilerplate for [EditTextPreference] */
-    @SuppressLint("KeiDebugLog")
+    @SuppressLint("KeiDebugLog", "ApplySharedPref")
     private fun PreferenceScreen.editTextPreference(title: String, default: String, value: String, isPassword: Boolean = false, placeholder: String, key: String, dialogMessage: String? = null): EditTextPreference = EditTextPreference(context).apply {
         this.key = title
         this.title = title
@@ -689,9 +699,7 @@ class Tachidesk(
 
         setOnPreferenceChangeListener { _, newValue ->
             try {
-                val res = preferences.edit().putString(key, newValue as String).commit()
-                Toast.makeText(context, "Restart Tachiyomi to apply new setting.", Toast.LENGTH_LONG).show()
-                res
+                preferences.edit().putString(key, newValue as String).commit()
             } catch (e: Exception) {
                 Log.e(TAG, "Exception while setting text preference", e)
                 false
@@ -699,7 +707,7 @@ class Tachidesk(
         }
     }
 
-    @SuppressLint("KeiDebugLog")
+    @SuppressLint("KeiDebugLog", "ApplySharedPref")
     private fun PreferenceScreen.editListPreference(title: String, default: String, value: String, entries: List<CharSequence>, entryValues: List<CharSequence>, placeholder: String, key: String): ListPreference = ListPreference(context).apply {
         this.key = title
         this.title = title
@@ -710,9 +718,7 @@ class Tachidesk(
 
         setOnPreferenceChangeListener { _, newValue ->
             try {
-                val res = preferences.edit().putString(key, newValue as String).commit()
-                Toast.makeText(context, "Restart Mihon to apply new setting.", Toast.LENGTH_LONG).show()
-                res
+                preferences.edit().putString(key, newValue as String).commit()
             } catch (e: Exception) {
                 Log.e(TAG, "Exception while setting text preference", e)
                 false
@@ -746,7 +752,7 @@ class Tachidesk(
 
     private fun getPrefBaseUrl(): String = preferences.getString(ADDRESS_TITLE, ADDRESS_DEFAULT)!!
     private fun getPrefBaseAuthMode(): AuthMode {
-        if (!preferences.contains(MODE_TITLE) && basePassword.isNotEmpty() && baseLogin.isNotEmpty()) {
+        if (!preferences.contains(MODE_TITLE) && getPrefBasePassword().isNotEmpty() && getPrefBaseLogin().isNotEmpty()) {
             return AuthMode.BASIC_AUTH
         }
         return AuthMode.valueOf(preferences.getString(MODE_TITLE, MODE_DEFAULT)!!)
