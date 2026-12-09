@@ -19,24 +19,43 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 class TokenManager(
-    private val mode: Tachidesk.AuthMode,
-    private val user: String,
-    private val pass: String,
-    private val baseUrl: String,
+    private val mode: () -> Tachidesk.AuthMode,
+    private val user: () -> String,
+    private val pass: () -> String,
+    private val baseUrl: () -> String,
     private val baseClient: OkHttpClient,
 ) {
     private var currentToken: String? = null
     private var refreshToken: String? = null
     private var cookies: String = ""
+    private var acquiredWith: CredentialSnapshot? = null
 
     private data class TokenTuple(val accessToken: String?, val refreshToken: String?)
 
+    private data class CredentialSnapshot(
+        val mode: Tachidesk.AuthMode,
+        val user: String,
+        val pass: String,
+        val baseUrl: String,
+    )
+
+    // Tokens and cookies are bound to the credentials they were acquired with; drop them when the settings changed
+    private fun syncCredentials() {
+        val snapshot = CredentialSnapshot(mode(), user(), pass(), baseUrl())
+        if (snapshot == acquiredWith) return
+        currentToken = null
+        refreshToken = null
+        cookies = ""
+        acquiredWith = snapshot
+    }
+
     fun getHeaders(): List<HttpHeader> {
+        syncCredentials()
         val headers = mutableListOf<HttpHeader>()
-        when (mode) {
+        when (mode()) {
             Tachidesk.AuthMode.NONE -> { }
             Tachidesk.AuthMode.BASIC_AUTH -> {
-                val credentials = Credentials.basic(user, pass)
+                val credentials = Credentials.basic(user(), pass())
                 headers.add(HttpHeader("Authorization", credentials))
             }
             Tachidesk.AuthMode.SIMPLE_LOGIN -> headers.add(HttpHeader("Cookie", cookies))
@@ -45,26 +64,33 @@ class TokenManager(
         return headers.toList()
     }
 
-    fun token(): Any? = when (mode) {
-        Tachidesk.AuthMode.SIMPLE_LOGIN -> cookies
-        Tachidesk.AuthMode.UI_LOGIN -> TokenTuple(currentToken, refreshToken)
-        else -> null
+    fun token(): Any? {
+        syncCredentials()
+        return when (mode()) {
+            Tachidesk.AuthMode.SIMPLE_LOGIN -> cookies
+            Tachidesk.AuthMode.UI_LOGIN -> TokenTuple(currentToken, refreshToken)
+            else -> null
+        }
     }
 
-    fun Request.Builder.addToken(): Request.Builder = when (mode) {
-        Tachidesk.AuthMode.BASIC_AUTH -> {
-            val credentials = Credentials.basic(user, pass)
-            this.header("Authorization", credentials)
+    fun Request.Builder.addToken(): Request.Builder {
+        syncCredentials()
+        return when (mode()) {
+            Tachidesk.AuthMode.BASIC_AUTH -> {
+                val credentials = Credentials.basic(user(), pass())
+                this.header("Authorization", credentials)
+            }
+            Tachidesk.AuthMode.SIMPLE_LOGIN -> this.header("Cookie", cookies)
+            Tachidesk.AuthMode.UI_LOGIN -> this.header("Authorization", "Bearer $currentToken")
+            else -> this
         }
-        Tachidesk.AuthMode.SIMPLE_LOGIN -> this.header("Cookie", cookies)
-        Tachidesk.AuthMode.UI_LOGIN -> this.header("Authorization", "Bearer $currentToken")
-        else -> this
     }
 
     @SuppressLint("KeiDebugLog")
     suspend fun refresh(oldToken: Any?) {
-        Log.v(TAG, "Refreshing token for mode $mode")
-        when (mode) {
+        syncCredentials()
+        Log.v(TAG, "Refreshing token for mode ${mode()}")
+        when (mode()) {
             Tachidesk.AuthMode.SIMPLE_LOGIN -> {
                 if (oldToken != cookies) {
                     Log.i(TAG, "Refusing to refresh cookie: Changed since original call, another request likely already refreshed, try again")
@@ -73,7 +99,7 @@ class TokenManager(
 
                 // Before login, fetch login HTML page for its contained csrf-token
                 val loginPageHtml = baseClient.get(
-                    "$baseUrl/login.html",
+                    "${baseUrl()}/login.html",
                     headers = Headers.EMPTY,
                     cacheControl = CacheControl.FORCE_NETWORK, // Bypass cache to avoid getting cached page with outdated csrf token
                     fetch = Fetch.DOCUMENT,
@@ -84,10 +110,10 @@ class TokenManager(
                 if (csrfToken.isEmpty()) Log.d(TAG, "No CSRF token on login page found, perhaps older server version")
 
                 val formBody = FormBody.Builder()
-                    .add("user", user).add("pass", pass)
+                    .add("user", user()).add("pass", pass())
                     .add("csrf-token", csrfToken).build()
                 baseClient.newBuilder().followRedirects(false).build().post(
-                    "$baseUrl/login.html",
+                    "${baseUrl()}/login.html",
                     headers = Headers.EMPTY,
                     body = formBody,
                     fetch = Fetch.DOCUMENT,
@@ -127,7 +153,7 @@ class TokenManager(
                 }
 
                 Log.v(TAG, "No previous login, asking for tokens with username and password")
-                val response = apollo.mutation(LoginMutation(user, pass))
+                val response = apollo.mutation(LoginMutation(user(), pass()))
                     .toFlow()
                     .single()
                 if (response.hasErrors()) {
@@ -141,7 +167,7 @@ class TokenManager(
     }
 
     private fun createApolloClient(): ApolloClient = ApolloClient.Builder()
-        .serverUrl("$baseUrl/api/graphql")
+        .serverUrl("${baseUrl()}/api/graphql")
         .okHttpClient(baseClient)
         .build()
 
