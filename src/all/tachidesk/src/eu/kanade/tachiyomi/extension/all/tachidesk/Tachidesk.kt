@@ -38,6 +38,7 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
+import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.getIntOrNull
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
@@ -787,14 +788,14 @@ class Tachidesk(
     // ------------- Util -------------
 
     private fun MangaFragment.toSManga(): SManga {
-        var desc = description
+        val builder = MarkdownDescription.Builder().markdown(description)
         if (getPrefMentionSourceInDescription() && source != null) {
-            val append = "\n\n**Source:** " + if (realUrl == null) {
-                source.displayName
+            val url = realUrl
+            if (url != null) {
+                builder.links(listOf(source.displayName to url), "Source")
             } else {
-                "[${source.displayName}]($realUrl)"
+                builder.field("Source", source.displayName)
             }
-            desc = if (desc == null) append else desc + append
         }
         return SManga(
             url = id.toString(),
@@ -811,7 +812,7 @@ class Tachidesk(
                 MangaStatus.ON_HIATUS -> SManga.Status.ON_HIATUS
                 MangaStatus.UNKNOWN, MangaStatus.UNKNOWN__ -> SManga.Status.UNKNOWN
             },
-            description = desc,
+            description = builder.build(),
             genre = genre.joinToString(),
         )
     }
