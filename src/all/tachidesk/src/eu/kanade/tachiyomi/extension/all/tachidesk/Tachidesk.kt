@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.extension.all.tachidesk
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.SharedPreferences
 import android.text.InputType
@@ -25,7 +26,6 @@ import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.type.IntFilterInput
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.type.MangaFilterInput
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.type.MangaStatus
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.type.StringFilterInput
-import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.UnmeteredSource
 import eu.kanade.tachiyomi.source.model.Filter
@@ -38,8 +38,10 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
+import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.getIntOrNull
 import keiyoushi.utils.getPreferencesLazy
+import keiyoushi.utils.parseAs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -50,8 +52,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import okhttp3.Dns
@@ -78,9 +78,11 @@ class Tachidesk(
     private val json: Json by lazy { Json { ignoreUnknownKeys = true } }
 
     private inner class OkAuthorizationInterceptor(private val tokenManager: Lazy<TokenManager>) : Interceptor {
+        @SuppressLint("KeiCustomException")
         private inner class UnauthorizedException(err: String) : Exception(err)
         private val authMutex = Mutex()
 
+        @SuppressLint("KeiDebugLog")
         override fun intercept(chain: Interceptor.Chain): Response {
             val oldToken = tokenManager.value.token()
             return try {
@@ -102,7 +104,7 @@ class Tachidesk(
 
         private fun Response.isUnauthorized(): Boolean = this.code == 401 || this.isGraphQLUnauthorized()
         private fun Response.isGraphQLUnauthorized(): Boolean = try {
-            val body = this.peekBody(Long.MAX_VALUE).byteStream().use { json.decodeFromStream<Outer>(it) }
+            val body = this.peekBody(Long.MAX_VALUE).byteStream().use { it.parseAs<Outer>(json) }
             body.errors.any { it.message.contains("suwayomi.tachidesk.server.user.UnauthorizedException") || it.message == "Unauthorized" }
         } catch (_: Exception) {
             false
@@ -137,8 +139,6 @@ class Tachidesk(
             .filter { it.size == 2 }
             .associate { it[0].trim() to it[1].trim() }
     }
-
-    override val supportsLatest = true
 
     private val tokenManager = lazy {
         TokenManager(
@@ -253,6 +253,7 @@ class Tachidesk(
             throw e
         } catch (e: Exception) {
             withContext(Dispatchers.Main) {
+                @SuppressLint("KeiToast")
                 Toast.makeText(Injekt.get<Application>(), "Failed to fetch manga: ${e.message}", Toast.LENGTH_LONG).show()
             }
             try {
@@ -413,9 +414,7 @@ class Tachidesk(
     }
 
     override fun getFilterList(data: JsonElement?): FilterList {
-        val data = data?.let {
-            json.decodeFromJsonElement<FilterListData>(it)
-        }
+        val data = data?.parseAs<FilterListData>(json)
 
         return FilterList(
             Filter.Header("Press reset to refresh tag list and attempt to fetch categories."),
@@ -438,7 +437,7 @@ class Tachidesk(
 
     private fun refreshTagList(mangaList: List<MangaFragment>) {
         val newTagList = mutableListOf<String>()
-        for (mangaDetails in mangaList) {
+        mangaList.forEach { mangaDetails ->
             newTagList.addAll(mangaDetails.genre)
         }
         tagList = newTagList
@@ -656,9 +655,6 @@ class Tachidesk(
         return MangasPage(searchResults.map { mangaData -> mangaData.toSManga() }, hasNextPage)
     }
 
-    // ------------- Images -------------
-    override fun getImageRequest(page: Page) = GET(page.imageUrl!!, headers)
-
     // ------------- Settings -------------
 
     private val preferences: SharedPreferences by getPreferencesLazy()
@@ -676,6 +672,7 @@ class Tachidesk(
     }
 
     /** boilerplate for [EditTextPreference] */
+    @SuppressLint("KeiDebugLog")
     private fun PreferenceScreen.editTextPreference(title: String, default: String, value: String, isPassword: Boolean = false, placeholder: String, key: String, dialogMessage: String? = null): EditTextPreference = EditTextPreference(context).apply {
         this.key = title
         this.title = title
@@ -702,6 +699,7 @@ class Tachidesk(
         }
     }
 
+    @SuppressLint("KeiDebugLog")
     private fun PreferenceScreen.editListPreference(title: String, default: String, value: String, entries: List<CharSequence>, entryValues: List<CharSequence>, placeholder: String, key: String): ListPreference = ListPreference(context).apply {
         this.key = title
         this.title = title
@@ -713,7 +711,7 @@ class Tachidesk(
         setOnPreferenceChangeListener { _, newValue ->
             try {
                 val res = preferences.edit().putString(key, newValue as String).commit()
-                Toast.makeText(context, "Restart Tachiyomi to apply new setting.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Restart Mihon to apply new setting.", Toast.LENGTH_LONG).show()
                 res
             } catch (e: Exception) {
                 Log.e(TAG, "Exception while setting text preference", e)
@@ -722,6 +720,7 @@ class Tachidesk(
         }
     }
 
+    @SuppressLint("KeiDebugLog", "ApplySharedPref")
     private fun PreferenceScreen.checkBoxPreference(title: String, default: Boolean, placeholder: String, key: String): CheckBoxPreference = CheckBoxPreference(context).apply {
         this.key = title
         this.title = title
@@ -754,6 +753,8 @@ class Tachidesk(
     }
     private fun getPrefBaseLogin(): String = preferences.getString(LOGIN_KEY, LOGIN_DEFAULT)!!
     private fun getPrefBasePassword(): String = preferences.getString(PASSWORD_KEY, PASSWORD_DEFAULT)!!
+
+    @Suppress("unused") // used in the app to handle tracker
     private fun getPrefTrackerDelete(): Boolean = preferences.getBoolean(TRACKER_DELETE_KEY, TRACKER_DELETE_DEFAULT)
     private fun fetchDataFromSource(): Boolean = preferences.getBoolean(FETCH_DATA_FROM_SOURCE_TITLE, FETCH_DATA_FROM_SOURCE_DEFAULT)
     private fun getPrefMentionSourceInDescription(): Boolean = preferences.getBoolean(MENTION_SOURCE_IN_DESCRIPTION_KEY, MENTION_SOURCE_IN_DESCRIPTION_DEFAULT)
@@ -787,14 +788,14 @@ class Tachidesk(
     // ------------- Util -------------
 
     private fun MangaFragment.toSManga(): SManga {
-        var desc = description
+        val builder = MarkdownDescription.Builder().markdown(description)
         if (getPrefMentionSourceInDescription() && source != null) {
-            val append = "\n\n**Source:** " + if (realUrl == null) {
-                source.displayName
+            val url = realUrl
+            if (url != null) {
+                builder.links(listOf(source.displayName to url), "Source")
             } else {
-                "[${source.displayName}]($realUrl)"
+                builder.field("Source", source.displayName)
             }
-            desc = if (desc == null) append else desc + append
         }
         return SManga(
             url = id.toString(),
@@ -811,7 +812,7 @@ class Tachidesk(
                 MangaStatus.ON_HIATUS -> SManga.Status.ON_HIATUS
                 MangaStatus.UNKNOWN, MangaStatus.UNKNOWN__ -> SManga.Status.UNKNOWN
             },
-            description = desc,
+            description = builder.build(),
             genre = genre.joinToString(),
         )
     }
