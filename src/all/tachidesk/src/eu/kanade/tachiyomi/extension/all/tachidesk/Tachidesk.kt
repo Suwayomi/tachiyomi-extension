@@ -498,8 +498,8 @@ class Tachidesk(
         val tagFilterExcludeMode = tagModes[tagFilterExcludeModeIndex]
 
         val filterInput = mutableListOf<MangaFilterInput>()
-        // Get URLs of categories to search
-        if (currentCategory != null) {
+        // Search specific category if selected, -1 is `all`
+        if (currentCategory != null && currentCategory.id >= 0) {
             filterInput.add(
                 MangaFilterInput(
                     categoryId = Optional.present(
