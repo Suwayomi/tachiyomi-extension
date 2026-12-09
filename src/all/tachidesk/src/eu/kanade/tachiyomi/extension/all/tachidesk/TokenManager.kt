@@ -1,20 +1,30 @@
 package eu.kanade.tachiyomi.extension.all.tachidesk
 
+import android.annotation.SuppressLint
 import android.util.Log
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.http.HttpHeader
 import com.apollographql.apollo.network.okHttpClient
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.LoginMutation
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.RefreshTokenMutation
-import eu.kanade.tachiyomi.network.await
+import keiyoushi.network.Fetch
+import keiyoushi.network.get
+import keiyoushi.network.post
 import kotlinx.coroutines.flow.single
 import okhttp3.CacheControl
 import okhttp3.Credentials
 import okhttp3.FormBody
+import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-class TokenManager(private val mode: Tachidesk.AuthMode, private val user: String, private val pass: String, private val baseUrl: String, private val baseClient: OkHttpClient) {
+class TokenManager(
+    private val mode: Tachidesk.AuthMode,
+    private val user: String,
+    private val pass: String,
+    private val baseUrl: String,
+    private val baseClient: OkHttpClient,
+) {
     private var currentToken: String? = null
     private var refreshToken: String? = null
     private var cookies: String = ""
@@ -51,6 +61,7 @@ class TokenManager(private val mode: Tachidesk.AuthMode, private val user: Strin
         else -> this
     }
 
+    @SuppressLint("KeiDebugLog")
     suspend fun refresh(oldToken: Any?) {
         Log.v(TAG, "Refreshing token for mode $mode")
         when (mode) {
@@ -61,23 +72,30 @@ class TokenManager(private val mode: Tachidesk.AuthMode, private val user: Strin
                 }
 
                 // Before login, fetch login HTML page for its contained csrf-token
-                val loginPageRequest = Request.Builder().url(baseUrl + "/login.html")
-                    .cacheControl(CacheControl.FORCE_NETWORK) // Bypass cache to avoid getting cached page with outdated csrf token
-                    .build()
-                val loginPageHtml = baseClient.newCall(loginPageRequest).await().use { it.body.string() }
+                val loginPageHtml = baseClient.get(
+                    "$baseUrl/login.html",
+                    headers = Headers.EMPTY,
+                    cacheControl = CacheControl.FORCE_NETWORK, // Bypass cache to avoid getting cached page with outdated csrf token
+                    fetch = Fetch.DOCUMENT,
+                ).use { it.body.string() }
 
                 // Extract csrf-token from login form
-                val csrfToken = Regex("""name="csrf-token"\s+value="([^"]*)"""").find(loginPageHtml)?.groupValues?.get(1).orEmpty()
+                val csrfToken = csrfRegex.find(loginPageHtml)?.groupValues?.get(1).orEmpty()
                 if (csrfToken.isEmpty()) Log.d(TAG, "No CSRF token on login page found, perhaps older server version")
 
                 val formBody = FormBody.Builder()
                     .add("user", user).add("pass", pass)
                     .add("csrf-token", csrfToken).build()
-                val request = Request.Builder().url(baseUrl + "/login.html").post(formBody).build()
-                baseClient.newBuilder().followRedirects(false).build().newCall(request).await().use { result ->
+                baseClient.newBuilder().followRedirects(false).build().post(
+                    "$baseUrl/login.html",
+                    headers = Headers.EMPTY,
+                    body = formBody,
+                    fetch = Fetch.DOCUMENT,
+                    ensureSuccess = false,
+                ).use { result ->
                     // login.html redirects when successful
                     if (!result.isRedirect) {
-                        val err = result.body.string().replace(".*<div class=\"error\">([^<]*)</div>.*".toRegex(RegexOption.DOT_MATCHES_ALL)) {
+                        val err = result.body.string().replace(simpleAuthErrorBody) {
                             it.groups[1]!!.value
                         }
                         Log.v(TAG, "Cookie refresh failed, server did not redirect, error: $err")
@@ -129,5 +147,8 @@ class TokenManager(private val mode: Tachidesk.AuthMode, private val user: Strin
 
     companion object {
         private const val TAG = "Tachidesk.TokenManager"
+
+        private val csrfRegex = Regex("""name="csrf-token"\s+value="([^"]*)"""")
+        private val simpleAuthErrorBody = ".*<div class=\"error\">([^<]*)</div>.*".toRegex(RegexOption.DOT_MATCHES_ALL)
     }
 }
