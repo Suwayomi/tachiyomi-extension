@@ -7,7 +7,7 @@ plugins {
 
 keiyoushi {
     name = "Suwayomi"
-    versionCode = 33
+    versionCode = 34
     contentWarning = ContentWarning.SAFE
 
     source {
