@@ -19,7 +19,6 @@ import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetChapterIdQuery
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetMangaAndChaptersDataQuery
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.GetPagesMutation
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.SearchMangaQuery
-import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.fragment.CategoryFragment
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.fragment.ChapterFragment
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.fragment.MangaFragment
 import eu.kanade.tachiyomi.extension.all.tachidesk.apollo.type.IntFilterInput
@@ -411,9 +410,9 @@ class Tachidesk(
             ).execute()
 
         val categoryList = response.dataAssertNoErrors
-                .categories
-                .nodes
-                .map { it.categoryFragment }
+            .categories
+            .nodes
+            .map { it.categoryFragment }
 
         return json.encodeToJsonElement(
             FilterListData(
