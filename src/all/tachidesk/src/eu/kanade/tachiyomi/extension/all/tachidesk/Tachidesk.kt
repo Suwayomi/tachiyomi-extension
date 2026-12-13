@@ -348,6 +348,8 @@ class Tachidesk(
     )
     private val defaultSortByIndex = 0
 
+    private val allCategory = FilterListData.CategoryItem("All", -1)
+
     private var tagList: List<String> = emptyList()
     private val tagModeAndString = "AND"
     private val tagModeOrString = "OR"
@@ -408,15 +410,14 @@ class Tachidesk(
                 GetCategoriesQuery(),
             ).execute()
 
-        val categoryList = listOf(CategoryFragment(-1, "All")) +
-            response.dataAssertNoErrors
+        val categoryList = response.dataAssertNoErrors
                 .categories
                 .nodes
                 .map { it.categoryFragment }
 
         return json.encodeToJsonElement(
             FilterListData(
-                categoryList.map {
+                listOf(allCategory) + categoryList.map {
                     FilterListData.CategoryItem(it.name, it.id)
                 },
             ),
@@ -430,7 +431,7 @@ class Tachidesk(
             Filter.Header("Press reset to refresh tag list and attempt to fetch categories."),
             Filter.Header("Tag list shows only the tags of currently displayed manga."),
             Filter.Header("\"All\" shows all manga regardless of category."),
-            CategorySelect(data?.categories.orEmpty()),
+            CategorySelect(data?.categories.orEmpty().ifEmpty { listOf(allCategory) }),
             Filter.Separator(),
             TagFilterModeGroup(
                 tagModes,
